@@ -1,36 +1,43 @@
 /**
  * Shared model catalogs.
  * Imported by both the bot and settings API.
+ * `model` is the wire id, `name` the model's display name, and `label` the
+ * account and that name, which tells presets of one model apart.
  */
 export const MODEL_PRESETS = [
   {
     id: "ds-deepseek-flash",
     provider: "deepseek",
     model: "deepseek-flash",
+    name: "DeepSeek V4.1 Flash",
     label: "DeepSeek official / DeepSeek V4.1 Flash",
   },
   {
     id: "grok-4.5",
     provider: "grok_free",
     model: "grok-4.5",
+    name: "Grok 4.5",
     label: "Grok Free / Grok 4.5",
   },
   {
     id: "grok-4.5-heavy",
     provider: "grok_heavy",
     model: "grok-4.5",
+    name: "Grok 4.5",
     label: "Grok Heavy / Grok 4.5",
   },
   {
     id: "grok-4.6",
     provider: "grok_free",
     model: "grok-4.6",
+    name: "Grok 4.6",
     label: "Grok Free / Grok 4.6",
   },
   {
     id: "grok-4.6-heavy",
     provider: "grok_heavy",
     model: "grok-4.6",
+    name: "Grok 4.6",
     label: "Grok Heavy / Grok 4.6",
   },
   // Unreleased SKU. Catalog id is wired so flipping `published` on the
@@ -39,6 +46,7 @@ export const MODEL_PRESETS = [
     id: "grok-4.7-heavy",
     provider: "grok_heavy",
     model: "grok-4.7",
+    name: "Grok 4.7",
     label: "Grok Heavy / Grok 4.7",
     published: false,
   },
@@ -46,12 +54,14 @@ export const MODEL_PRESETS = [
     id: "opus-5",
     provider: "claude_kiro",
     model: "claude-opus-5",
+    name: "Claude Opus 5",
     label: "Claude Kiro / Claude Opus 5",
   },
   {
     id: "opus-5-1",
     provider: "claude_kiro",
     model: "claude-opus-5-1",
+    name: "Claude Opus 5.1",
     label: "Claude Kiro / Claude Opus 5.1",
     published: false,
   },
@@ -61,6 +71,7 @@ export const MODEL_PRESETS = [
     id: "opus-5-5",
     provider: "claude_kiro",
     model: "claude-opus-5-5",
+    name: "Claude Opus 5.5",
     label: "Claude Kiro / Claude Opus 5.5",
     published: false,
   },
@@ -71,6 +82,7 @@ export const MODEL_PRESETS = [
     id: "sonnet-5",
     provider: "claude_kiro",
     model: "claude-sonnet-5",
+    name: "Claude Sonnet 5",
     label: "Claude Kiro / Claude Sonnet 5",
   },
   // Not yet on the Kiro or Claude Max group (both /v1/models omit it and a
@@ -80,6 +92,7 @@ export const MODEL_PRESETS = [
     id: "sonnet-5-5",
     provider: "claude_kiro",
     model: "claude-sonnet-5-5",
+    name: "Claude Sonnet 5.5",
     label: "Claude Kiro / Claude Sonnet 5.5",
     published: false,
   },
@@ -92,6 +105,7 @@ export const MODEL_PRESETS = [
     id: "fable-5",
     provider: "claude_max",
     model: "claude-fable-5-2",
+    name: "Claude Fable 5.2",
     label: "Claude Max / Claude Fable 5.2",
     min_role: "premium",
   },
@@ -99,6 +113,7 @@ export const MODEL_PRESETS = [
     id: "max-opus-5-5",
     provider: "claude_max",
     model: "claude-opus-5-5",
+    name: "Claude Opus 5.5",
     label: "Claude Max / Claude Opus 5.5",
     min_role: "premium",
   },
@@ -109,6 +124,7 @@ export const MODEL_PRESETS = [
     id: "anthropic-auto",
     provider: "anthropic",
     model: "auto",
+    name: "Auto (Jev)",
     label: "Anthropic / Auto (Jev)",
     min_role: "premium",
     server_shared: true,
@@ -117,6 +133,7 @@ export const MODEL_PRESETS = [
     id: "anthropic-haiku-5-5",
     provider: "anthropic",
     model: "claude-haiku-5-5",
+    name: "Claude Haiku 5.5",
     label: "Anthropic / Claude Haiku 5.5",
     min_role: "premium",
     server_shared: true,
@@ -125,6 +142,7 @@ export const MODEL_PRESETS = [
     id: "anthropic-sonnet-5-5",
     provider: "anthropic",
     model: "claude-sonnet-5-5",
+    name: "Claude Sonnet 5.5",
     label: "Anthropic / Claude Sonnet 5.5",
     min_role: "premium",
     server_shared: true,
@@ -133,6 +151,7 @@ export const MODEL_PRESETS = [
     id: "anthropic-opus-5-5",
     provider: "anthropic",
     model: "claude-opus-5-5",
+    name: "Claude Opus 5.5",
     label: "Anthropic / Claude Opus 5.5",
     min_role: "premium",
     server_shared: true,
@@ -146,6 +165,7 @@ export const MODEL_PRESETS = [
     id: "anthropic-fable-5-2",
     provider: "anthropic",
     model: "claude-fable-5-2",
+    name: "Claude Fable 5.2",
     label: "Anthropic / Claude Fable 5.2",
     min_role: "premium",
     server_shared: true,
@@ -154,6 +174,7 @@ export const MODEL_PRESETS = [
     id: "anthropic-opus-5-6",
     provider: "anthropic",
     model: "claude-opus-5-6",
+    name: "Claude Opus 5.6",
     label: "Anthropic / Claude Opus 5.6",
     min_role: "premium",
     server_shared: true,
@@ -163,6 +184,7 @@ export const MODEL_PRESETS = [
     id: "anthropic-fable-5-5",
     provider: "anthropic",
     model: "claude-fable-5-5",
+    name: "Claude Fable 5.5",
     label: "Anthropic / Claude Fable 5.5",
     min_role: "premium",
     server_shared: true,
@@ -179,6 +201,7 @@ export const MODEL_PRESETS = [
     id: "anthropic-workspace-haiku-5-5",
     provider: "anthropic_workspace",
     model: "claude-haiku-5-5",
+    name: "Claude Haiku 5.5",
     label: "Anthropic Workspace / Claude Haiku 5.5",
     min_role: "premium",
     server_shared: true,
@@ -188,6 +211,7 @@ export const MODEL_PRESETS = [
     id: "anthropic-workspace-sonnet-5-5",
     provider: "anthropic_workspace",
     model: "claude-sonnet-5-5",
+    name: "Claude Sonnet 5.5",
     label: "Anthropic Workspace / Claude Sonnet 5.5",
     min_role: "premium",
     server_shared: true,
@@ -197,6 +221,7 @@ export const MODEL_PRESETS = [
     id: "anthropic-workspace-opus-5-5",
     provider: "anthropic_workspace",
     model: "claude-opus-5-5",
+    name: "Claude Opus 5.5",
     label: "Anthropic Workspace / Claude Opus 5.5",
     min_role: "premium",
     server_shared: true,
@@ -209,6 +234,7 @@ export const MODEL_PRESETS = [
     id: "anthropic-workspace-opus-5-6",
     provider: "anthropic_workspace",
     model: "claude-opus-5-6",
+    name: "Claude Opus 5.6",
     label: "Anthropic Workspace / Claude Opus 5.6",
     min_role: "premium",
     server_shared: true,
@@ -218,6 +244,7 @@ export const MODEL_PRESETS = [
     id: "anthropic-workspace-fable-5-5",
     provider: "anthropic_workspace",
     model: "claude-fable-5-5",
+    name: "Claude Fable 5.5",
     label: "Anthropic Workspace / Claude Fable 5.5",
     min_role: "premium",
     server_shared: true,
@@ -227,6 +254,7 @@ export const MODEL_PRESETS = [
     id: "gemini-3.7-flash",
     provider: "codex_gemini",
     model: "gemini-3.7-flash",
+    name: "Gemini 3.7 Flash",
     label: "Gemini / Gemini 3.7 Flash",
   },
   // Official wire id is `gemini-3.8-flash` (no bare `gemini-3.8` SKU).
@@ -235,6 +263,7 @@ export const MODEL_PRESETS = [
     id: "gemini-3.8-flash",
     provider: "codex_gemini",
     model: "gemini-3.8-flash",
+    name: "Gemini 3.8 Flash",
     label: "Gemini / Gemini 3.8 Flash",
     published: false,
   },
@@ -244,6 +273,7 @@ export const MODEL_PRESETS = [
     id: "gemini-4-pro",
     provider: "codex_gemini",
     model: "gemini-4-pro",
+    name: "Gemini 4 Pro",
     label: "Gemini / Gemini 4 Pro",
     published: false,
   },
@@ -251,6 +281,7 @@ export const MODEL_PRESETS = [
     id: "gemini-4-flash",
     provider: "codex_gemini",
     model: "gemini-4-flash",
+    name: "Gemini 4 Flash",
     label: "Gemini / Gemini 4 Flash",
     published: false,
   },
@@ -262,12 +293,14 @@ export const MODEL_PRESETS = [
     id: "sol",
     provider: "codex_plus",
     model: "gpt-6.1-sol",
+    name: "GPT-6.1 Sol",
     label: "Codex Plus / GPT-6.1 Sol",
   },
   {
     id: "plus-luna",
     provider: "codex_plus",
     model: "gpt-6-luna",
+    name: "GPT-6 Luna",
     label: "Codex Plus / GPT-6 Luna",
   },
   // GPT-6.1 Terra (2026-10-26, #132): the mid-tier between Luna and Sol, on
@@ -277,6 +310,7 @@ export const MODEL_PRESETS = [
     id: "plus-terra",
     provider: "codex_plus",
     model: "gpt-6.1-terra",
+    name: "GPT-6.1 Terra",
     label: "Codex Plus / GPT-6.1 Terra",
   },
   // Unreleased GPT-6 Astra. Wired now so flipping `published` on the admin
@@ -285,6 +319,7 @@ export const MODEL_PRESETS = [
     id: "plus-astra",
     provider: "codex_plus",
     model: "gpt-6-astra",
+    name: "GPT-6 Astra",
     label: "Codex Plus / GPT-6 Astra",
     published: false,
   },
@@ -294,24 +329,28 @@ export const MODEL_PRESETS = [
     id: "pro-sol",
     provider: "codex_pro",
     model: "gpt-6.1-sol",
+    name: "GPT-6.1 Sol",
     label: "Codex Pro / GPT-6.1 Sol",
   },
   {
     id: "pro-luna",
     provider: "codex_pro",
     model: "gpt-6-luna",
+    name: "GPT-6 Luna",
     label: "Codex Pro / GPT-6 Luna",
   },
   {
     id: "pro-terra",
     provider: "codex_pro",
     model: "gpt-6.1-terra",
+    name: "GPT-6.1 Terra",
     label: "Codex Pro / GPT-6.1 Terra",
   },
   {
     id: "pro-astra",
     provider: "codex_pro",
     model: "gpt-6-astra",
+    name: "GPT-6 Astra",
     label: "Codex Pro / GPT-6 Astra",
     published: false,
   },
@@ -321,24 +360,28 @@ export const MODEL_PRESETS = [
     id: "chatgpt-sol",
     provider: "chatgpt",
     model: "gpt-6.1-sol",
+    name: "GPT-6.1 Sol",
     label: "ChatGPT / GPT-6.1 Sol",
   },
   {
     id: "chatgpt-luna",
     provider: "chatgpt",
     model: "gpt-6-luna",
+    name: "GPT-6 Luna",
     label: "ChatGPT / GPT-6 Luna",
   },
   {
     id: "chatgpt-terra",
     provider: "chatgpt",
     model: "gpt-6.1-terra",
+    name: "GPT-6.1 Terra",
     label: "ChatGPT / GPT-6.1 Terra",
   },
   {
     id: "chatgpt-astra",
     provider: "chatgpt",
     model: "gpt-6-astra",
+    name: "GPT-6 Astra",
     label: "ChatGPT / GPT-6 Astra",
     published: false,
   },
@@ -352,27 +395,48 @@ export const MODEL_PRESETS = [
     id: "refuseless-glm-5.3",
     provider: "refuseless",
     model: "glm-5.3-abliterated",
+    name: "GLM 5.3 Abliterated",
     label: "Refuseless / GLM 5.3 Abliterated",
   },
   {
     id: "refuseless-glm-5.3-flash",
     provider: "refuseless",
     model: "glm-5.3-flash-abliterated",
+    name: "GLM 5.3 Flash Abliterated",
     label: "Refuseless / GLM 5.3 Flash Abliterated",
   },
   {
     id: "refuseless-deepseek-v4.1-flash",
     provider: "refuseless",
     model: "deepseek-v4.1-flash-abliterated",
+    name: "DeepSeek V4.1 Flash Abliterated",
     label: "Refuseless / DeepSeek V4.1 Flash Abliterated",
   },
   {
     id: "refuseless-deepseek-v4.1-flash-fast",
     provider: "refuseless",
     model: "deepseek-v4.1-flash-abliterated-fast",
+    name: "DeepSeek V4.1 Flash Abliterated Fast",
     label: "Refuseless / DeepSeek V4.1 Flash Abliterated Fast",
   },
 ] as const;
+
+/** The display name of a model ("claude-opus-5-5" → "Claude Opus 5.5"), for
+ *  screens and notices. A model this catalog does not have under that provider
+ *  (custom endpoints, OpenRouter, retired ids) is shown as its wire id. Without
+ *  a provider, any preset of the model names it. */
+export function modelName(selection: {
+  provider?: string | null;
+  model: string;
+}): string {
+  return (
+    MODEL_PRESETS.find(
+      (p) =>
+        p.model === selection.model &&
+        (!selection.provider || p.provider === selection.provider),
+    )?.name ?? selection.model
+  );
+}
 
 /** Retired DeepSeek preset ids → current catalog id. Dashboard PATCH + leftover rows. */
 export const PRESET_ALIASES: Record<string, string> = {

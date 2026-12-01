@@ -6,7 +6,7 @@ import {
   emptyUserOverride,
   subagentModePatch,
 } from "@hibana/shared/settings";
-import { AUTO_ROUTE_FALLBACK } from "@hibana/shared/catalog";
+import { AUTO_ROUTE_FALLBACK, modelName } from "@hibana/shared/catalog";
 import {
   APP_SETTINGS,
   GUILD_PAGES,
@@ -1700,7 +1700,7 @@ test("実際の動作 shows what a combination of settings does, not just what w
 
   // Nothing interacts: the saved values are the ones in use.
   await page.goto("/g/100");
-  await expect(item("モデル")).toContainText("gpt-6-luna");
+  await expect(item("モデル")).toContainText("GPT-6 Luna");
   await expect(item("effort")).toHaveText(/^effort\s*max$/);
   await expect(item("サブエージェント")).toContainText("on");
   await expect(page.getByText("いまは使われません。")).toHaveCount(0);
@@ -1728,10 +1728,10 @@ test("実際の動作 shows what a combination of settings does, not just what w
   // …and with Jev 判定 off, Auto falls back to one fixed model.
   custom = { ...custom, jev_enabled: false };
   await page.reload();
-  await expect(item("モデル")).toContainText(AUTO_ROUTE_FALLBACK.model);
+  await expect(item("モデル")).toContainText(modelName(AUTO_ROUTE_FALLBACK));
   await expect(item("effort")).toContainText(AUTO_ROUTE_FALLBACK.effort);
   await expect(page.locator('[data-row="g-jev"]')).toContainText(
-    `毎回 ${AUTO_ROUTE_FALLBACK.model} / ${AUTO_ROUTE_FALLBACK.effort} で応答します。`,
+    `毎回 ${modelName(AUTO_ROUTE_FALLBACK)} / ${AUTO_ROUTE_FALLBACK.effort} で応答します。`,
   );
 
   // Ultra runs at xhigh and keeps the saved effort for later.
@@ -2046,7 +2046,7 @@ test("Anthropic Workspace: Haiku with Ultra runs as ultra; other models and mode
     ...subagentModePatch("ultra"),
   };
   await page.goto("/g/100");
-  await expect(item("モデル")).toContainText("claude-haiku-5-5");
+  await expect(item("モデル")).toContainText("Claude Haiku 5.5");
   await expect(item("モデル")).toContainText("Anthropic Workspace");
   await expect(item("サブエージェント")).toHaveText(
     /^サブエージェント\s*ultra/,
@@ -2202,13 +2202,14 @@ test("an Anthropic Workspace preset is offered as the main model, never as a sub
   );
   const haiku = rows.filter({ hasText: "anthropic-workspace-haiku-5-5" });
   await expect(haiku).toHaveAttribute("aria-pressed", "true");
+  await expect(haiku.locator(".p-model")).toHaveText("Claude Haiku 5.5");
   await expect(haiku.locator(".p-prov")).toHaveText("Anthropic Workspace");
   await rows.filter({ hasText: "anthropic-workspace-sonnet-5-5" }).click();
   await expect
     .poll(() => writes.at(-1)?.preset)
     .toBe("anthropic-workspace-sonnet-5-5");
   await expect(page.locator('[data-row="g-preset"] .model-card')).toContainText(
-    "claude-sonnet-5-5",
+    "Claude Sonnet 5.5",
   );
 
   // A subagent Hibana runs itself cannot be on one (the API refuses it): a new
@@ -2323,7 +2324,10 @@ test("the server list and the model list tell Anthropic Workspace from Anthropic
       exact: true,
     }),
   });
-  await expect(row.locator(".cell-sub")).toHaveText("Anthropic Workspace");
+  await expect(row.locator(".cell-title")).toHaveText("Claude Haiku 5.5");
+  await expect(row.locator(".cell-sub")).toHaveText(
+    "Anthropic Workspace · claude-haiku-5-5",
+  );
   await expect(row.locator(".badge")).toHaveCount(0);
   await expect(
     row.getByRole("button", { name: "非公開", exact: true }),

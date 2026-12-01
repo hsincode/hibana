@@ -8,6 +8,7 @@ import {
   type Me,
   type UserSettings,
 } from "./api";
+import { selectionName } from "./ModelPicker";
 import { SaveMarksContext, useReportSave } from "./save";
 import {
   ContextSection,
@@ -133,7 +134,7 @@ function PersonalSettings({
               items={[
                 {
                   label: "モデル",
-                  value: settings.selection?.model ?? "デフォルト",
+                  value: selectionName(settings.selection) ?? "デフォルト",
                 },
                 { label: "effort", value: settings.effort ?? "デフォルト" },
                 {

@@ -7,6 +7,7 @@ import {
   catalogPremium,
   catalogPublished,
   isAutoRoute,
+  modelName,
   isChildPresetId,
   isPresetId,
   premiumPresetIds,
@@ -90,6 +91,27 @@ test("the Workspace presets are unpublished, Premium-floor and server-shared, Ha
   // Each provider + model pair still names exactly one preset.
   const pairs = MODEL_PRESETS.map((p) => `${p.provider} ${p.model}`);
   expect(new Set(pairs).size).toBe(pairs.length);
+});
+
+test("every preset carries its model's display name", () => {
+  const names = new Map<string, string>();
+  for (const p of MODEL_PRESETS) {
+    expect(p.name).not.toBe("");
+    expect(p.label.endsWith(` / ${p.name}`)).toBe(true);
+    // One wire id has one name, whichever account serves it.
+    expect(names.get(p.model) ?? p.name).toBe(p.name);
+    names.set(p.model, p.name);
+    expect(modelName(p)).toBe(p.name);
+  }
+  expect(modelName({ provider: "anthropic", model: "claude-opus-5-5" })).toBe(
+    "Claude Opus 5.5",
+  );
+  expect(modelName({ model: "claude-opus-5-5" })).toBe("Claude Opus 5.5");
+  // Not this catalog's: another provider's model of the same id, a retired id.
+  expect(modelName({ provider: "custom", model: "auto" })).toBe("auto");
+  expect(modelName({ provider: "anthropic", model: "claude-opus-4" })).toBe(
+    "claude-opus-4",
+  );
 });
 
 test("auto routing is not extended to Workspace", () => {

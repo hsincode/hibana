@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { Link } from "react-router-dom";
+import { modelName } from "@hibana/shared/catalog";
 import { billingBounds, billingMonth } from "@hibana/shared/billing";
 import { api } from "./api";
 import {
@@ -461,7 +462,7 @@ function UsagePanel({
                   {shown.models.map((m) => (
                     <tr key={`${m.provider}/${m.model}`}>
                       <td>{m.provider || "不明"}</td>
-                      <td>{m.model || "不明"}</td>
+                      <td>{m.model ? modelName(m) : "不明"}</td>
                       <td className="num">{count(m.turns)}</td>
                     </tr>
                   ))}
@@ -717,7 +718,15 @@ const tokenFormat = new Intl.NumberFormat("ja-JP");
 /** 推計が何を数えて、何を数えていないか。 */
 function TodayNote({ t }: { t: CostToday }) {
   const left = t.unpriced.reduce((sum, u) => sum + u.tokens, 0);
-  const models = [...new Set(t.unpriced.map((u) => u.model ?? "不明なモデル"))];
+  const models = [
+    ...new Set(
+      t.unpriced.map((u) =>
+        u.model
+          ? modelName({ provider: "anthropic", model: u.model })
+          : "不明なモデル",
+      ),
+    ),
+  ];
   return (
     <>
       {/* 時刻は「取得」の時刻と同じく、ブラウザの時間帯で出す。日の始まりだけ UTC と書く。 */}

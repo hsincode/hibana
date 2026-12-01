@@ -16,6 +16,7 @@ import {
   REASONING_EFFORTS,
   WORKSPACE_PROVIDER,
   isAutoRoute,
+  modelName,
   subagentsUnsupported,
 } from "@hibana/shared/catalog";
 import { useState } from "react";
@@ -25,7 +26,9 @@ import {
   FixedModelButton,
   ModelDialog,
   matchesSelection,
+  presetName,
   roleAllows,
+  selectionName,
 } from "./ModelPicker";
 import { Row, RowMark, Trace } from "./save";
 import type { OverlaySettings, PatchFn } from "./settings";
@@ -109,14 +112,17 @@ export function guildEffective(s: OverlaySettings): EffectiveItem[] {
   } else if (auto) {
     items.push({
       label: "モデル",
-      value: AUTO_ROUTE_FALLBACK.model,
+      value: modelName(AUTO_ROUTE_FALLBACK),
       note: "Jev 判定が OFF のため、Auto は毎回このモデルで応答します。",
       warn: true,
     });
   } else if (selection?.model) {
     items.push({
       label: "モデル",
-      value: selection.model,
+      value: modelName({
+        provider: selection.provider,
+        model: selection.model,
+      }),
       note: providerMeta(selection.provider).label,
     });
   } else {
@@ -342,12 +348,12 @@ export function AgentSections({
       { multi_agent_roles: { ...roles, [r]: { ...roles[r], ...change } } },
       rolesRow,
     );
-  const presetName = (id: string) => {
+  const presetNameOf = (id: string) => {
     const p = c.presets.find((x) => x.id === id);
-    return p?.model ?? p?.label ?? id;
+    return p ? presetName(p) : id;
   };
   const parentModel =
-    s.selection?.model ?? (inherit ? "サーバー設定" : "既定のモデル");
+    selectionName(s.selection) ?? (inherit ? "サーバー設定" : "既定のモデル");
   const parentEffort =
     s.effort ?? s.selection?.effort ?? (inherit ? "サーバー設定" : "既定");
   const common = {
@@ -359,7 +365,7 @@ export function AgentSections({
   const effectiveModel = (p: RoleModel) => {
     const policy = p.mode === "default" ? common.model : p;
     if (!policy || !("mode" in policy)) return "サーバー設定";
-    if (policy.mode === "fixed") return presetName(policy.preset);
+    if (policy.mode === "fixed") return presetNameOf(policy.preset);
     if (policy.mode === "same") return parentModel;
     return `${parentModel}（任意）`;
   };
@@ -407,9 +413,15 @@ export function AgentSections({
                 <>
                   <ProviderTile provider={s.selection.provider} large />
                   <div className="model-meta">
-                    <div className="model-id">{s.selection.model}</div>
+                    <div className="model-id">{selectionName(s.selection)}</div>
                     <div className="model-sub">
                       {providerMeta(s.selection.provider).label}
+                      {selectionName(s.selection) !== s.selection.model && (
+                        <>
+                          {" · "}
+                          <span className="mono">{s.selection.model}</span>
+                        </>
+                      )}
                       {current && (
                         <>
                           {" · "}
@@ -546,8 +558,7 @@ export function AgentSections({
         {!inherit && (
           <div className="sec-foot">
             <span>
-              現在:{" "}
-              <span className="mono">{s.selection?.model ?? "env 既定"}</span>
+              現在: <span>{selectionName(s.selection) ?? "env 既定"}</span>
             </span>
             <button
               type="button"
@@ -981,9 +992,10 @@ export function AgentSections({
                   <Icon.alert size={13} />
                   <span>
                     <strong>Anthropic / Auto を選択中です。</strong>
-                    Jev 判定が OFF の間は、毎回 {
-                      AUTO_ROUTE_FALLBACK.model
-                    } / {AUTO_ROUTE_FALLBACK.effort} で応答します。
+                    Jev 判定が OFF の間は、毎回 {modelName(
+                      AUTO_ROUTE_FALLBACK,
+                    )}{" "}
+                    / {AUTO_ROUTE_FALLBACK.effort} で応答します。
                   </span>
                 </p>
               )

@@ -1,3 +1,4 @@
+import { modelName } from "@hibana/shared/catalog";
 import { useContext, useEffect, useMemo, useState } from "react";
 import type { Preset } from "./api";
 import {
@@ -27,8 +28,19 @@ export function roleAllows(
   return u <= m;
 }
 
-export const presetModel = (p: Preset): string =>
-  p.model ?? p.label.split("/").slice(1).join("/").trim() ?? p.id;
+/** プリセットのモデルの表示名（"Claude Opus 5.5"）。 */
+export const presetName = (p: Preset): string =>
+  p.name ||
+  p.label.split("/").slice(1).join("/").trim() ||
+  p.label ||
+  p.model ||
+  p.id;
+
+/** 保存値（provider + model）のモデルの表示名。未設定なら undefined。 */
+export const selectionName = (
+  s: { provider?: string; model?: string } | null | undefined,
+): string | undefined =>
+  s?.model ? modelName({ provider: s.provider, model: s.model }) : undefined;
 
 /** /switch の保存値は provider + model なので、それで選択中のプリセットを探す。 */
 export function matchesSelection(
@@ -111,7 +123,7 @@ export function ModelDialog({
     if (filter !== "all" && keyOf(p) !== filter) return false;
     if (!needle) return true;
     const meta = providerMeta(p.provider, p.label);
-    return `${presetModel(p)} ${p.id} ${meta.label} ${p.label}`
+    return `${presetName(p)} ${p.model ?? ""} ${p.id} ${meta.label} ${p.label}`
       .toLowerCase()
       .includes(needle);
   });
@@ -198,7 +210,7 @@ export function ModelDialog({
               }}
             >
               <ProviderTile provider={p.provider} label={p.label} />
-              <span className="p-model">{presetModel(p)}</span>
+              <span className="p-model">{presetName(p)}</span>
               <span className="p-prov">{meta.label}</span>
               <span className="p-id">{p.id}</span>
               <span className="p-tags">
@@ -247,7 +259,7 @@ export function FixedModelButton({
 }) {
   const [open, setOpen] = useState(false);
   const current = presets.find((p) => p.id === value) ?? null;
-  const name = current?.model ?? current?.id ?? value;
+  const name = current ? presetName(current) : value;
   return (
     <>
       <button
@@ -259,7 +271,7 @@ export function FixedModelButton({
         onClick={() => setOpen(true)}
       >
         <span>
-          {label}: <span className="mono">{name}</span>
+          {label}: <span>{name}</span>
         </span>
         <Icon.chevronRight size={14} />
       </button>

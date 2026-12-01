@@ -1,3 +1,4 @@
+import { modelName } from "@hibana/shared/catalog";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiCached, type Catalog, type GuildSummary, type Preset } from "./api";
@@ -118,7 +119,10 @@ export function GuildList() {
                         <ProviderTile
                           provider={g.provider ?? providerOf(g.preset)}
                         />
-                        {g.preset}
+                        {modelName({
+                          provider: g.provider ?? providerOf(g.preset),
+                          model: g.preset,
+                        })}
                       </>
                     ) : (
                       <span className="is-text">env 既定</span>

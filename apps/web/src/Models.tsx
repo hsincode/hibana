@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, clearApiCache, type Catalog, type Preset } from "./api";
 import { ChatgptAccounts } from "./ChatgptAccounts";
+import { presetName } from "./ModelPicker";
 import { useTrackBotSync } from "./sync";
 import {
   Alert,
@@ -114,10 +115,16 @@ export function ModelsPage() {
                         <div className="cell-main">
                           <ProviderTile provider={p.provider} label={p.label} />
                           <div>
-                            <div className="cell-title mono">
-                              {p.model ?? p.id}
+                            <div className="cell-title">{presetName(p)}</div>
+                            <div className="cell-sub">
+                              {meta.label}
+                              {p.model && (
+                                <>
+                                  {" · "}
+                                  <span className="mono">{p.model}</span>
+                                </>
+                              )}
                             </div>
-                            <div className="cell-sub">{meta.label}</div>
                           </div>
                         </div>
                       </td>

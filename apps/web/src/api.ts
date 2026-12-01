@@ -113,6 +113,8 @@ export type Preset = {
   /** 旧 API は provider / model を返さないので、無い場合は label から推定する。 */
   provider?: string;
   model?: string;
+  /** モデルの表示名。旧 API は返さないので、無い場合は label から取る。 */
+  name?: string;
   /** これより弱い plan は選べない。未指定 = 誰でも。ダッシュボード overlay 後の live 値。 */
   min_role?: string;
   /** false = 未公開。Admin/Mod の /models 以外では出さない。未指定 = 公開。 */

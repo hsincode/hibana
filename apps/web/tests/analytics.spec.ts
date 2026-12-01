@@ -451,7 +451,7 @@ test("today's estimate is read again every minute and keeps its last figure thro
   await page.clock.runFor(60_000);
   await expect(card).toContainText("$7.50");
   await expect(card).toContainText("目安超過");
-  await expect(card).toContainText("claude-opus-5-6");
+  await expect(card).toContainText("Claude Opus 5.6");
   await expect(card).toContainText("12,345 トークン");
   expect(todays.count).toBeGreaterThan(before);
 
@@ -768,7 +768,7 @@ test.describe("usage (#110)", () => {
     await expect(days.first()).toContainText("30");
     const models = section.locator(".usage-models tbody tr");
     await expect(models).toHaveCount(2);
-    await expect(models.first()).toContainText("claude-opus-5-5");
+    await expect(models.first()).toContainText("Claude Opus 5.5");
     await expect(models.first()).toContainText("35");
     await expect(section).toContainText("2026-09-20 から記録");
     // The days before the count started were added once from what was left

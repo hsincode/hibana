@@ -1471,6 +1471,13 @@ test("command palette reaches servers, pages and every listed setting from the k
   await expect(opener).toBeFocused();
 
   // Every setting the palette lists exists on the page it points to.
+  // The shell, and with it the Ctrl+K listener, mounts only once /api/me has
+  // answered, which can come after `goto` resolves on a slow runner (#198).
+  // Hold that answer back so the page is reliably not ready when `goto` is.
+  await page.route("**/api/me", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await route.fallback();
+  });
   await page.goto("/g/100");
   for (const setting of GUILD_SETTINGS) {
     await page.keyboard.press("Control+k");

@@ -1479,6 +1479,10 @@ test("command palette reaches servers, pages and every listed setting from the k
     await route.fallback();
   });
   await page.goto("/g/100");
+  // Wait for the page, as at the start of this test, before the first Ctrl+K.
+  await expect(
+    page.getByRole("heading", { name: "/switch モデル", level: 2 }),
+  ).toBeVisible();
   for (const setting of GUILD_SETTINGS) {
     await page.keyboard.press("Control+k");
     await input.fill(setting.label);

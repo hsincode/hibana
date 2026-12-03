@@ -455,7 +455,14 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
         set.status = 403;
         return { error: "forbidden origin" };
       })
-      .onError(({ error, set }) => {
+      .onError(({ code, error, set }) => {
+        // No route matched. Elysia reports it here as NOT_FOUND; without this
+        // branch it fell through to 500, so scans for files such as /.env
+        // looked like server errors and set off the 5xx alert.
+        if (code === "NOT_FOUND") {
+          set.status = 404;
+          return { error: "not found" };
+        }
         if (error instanceof ChatgptError || error instanceof CostReportError) {
           set.status = error.status;
           return { error: error.message };

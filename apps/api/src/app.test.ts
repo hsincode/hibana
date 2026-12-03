@@ -65,6 +65,26 @@ function req(path: string, init: RequestInit & { cookie?: string } = {}) {
   return new Request(`http://127.0.0.1${path}`, { ...init, headers });
 }
 
+describe("unknown paths", () => {
+  // A path no route matches is answered 404, not the 500 of an unexpected
+  // error: scans for files such as /.env hit the API and set off the
+  // 5xx alert. The answer carries no detail of the request.
+  for (const path of ["/.env", "/wp-login.php", "/api/no-such-route"]) {
+    test(`GET ${path} is 404`, async () => {
+      const { app } = await setup();
+      const res = await app.handle(req(path));
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ error: "not found" });
+    });
+  }
+
+  test("a known route still answers", async () => {
+    const { app } = await setup();
+    const res = await app.handle(req("/healthz"));
+    expect(res.status).toBe(200);
+  });
+});
+
 describe("version", () => {
   test("reports the commit the deployment was built from", async () => {
     const commit = "c".repeat(40);

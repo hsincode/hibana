@@ -1,95 +1,273 @@
-/* ページごとの面: サーバー一覧・モデル管理・利用料。 */
+/* ページごとの面: サーバーの一覧・モデル管理・利用料。 */
 
-/* ============ サーバー一覧 ============ */
+/* ============ サーバーの一覧 ============ */
+.home-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.home-tools .head-search {
+  flex: 1 1 200px;
+  max-width: 300px;
+}
+.home-tools .seg-view {
+  margin-left: auto;
+}
+
+/* 「モデル別」の並び。行の形は参照元の表と同じ:
+   左に色の付いたラベル（モデルとプロバイダー）、右にそのモデルを使うサーバーのタイル。
+   色はプロバイダーの系統で、名前を必ず添える（色だけでは区別させない） */
+.board {
+  display: grid;
+  gap: 6px;
+}
+.board-row {
+  display: grid;
+  grid-template-columns: 176px minmax(0, 1fr);
+  min-height: 80px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface);
+}
+.board-label {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 12px 14px;
+  background: var(--tone-n);
+  color: var(--tone-ink);
+}
+.board-label[data-tone="a"] {
+  background: var(--tone-a);
+}
+.board-label[data-tone="b"] {
+  background: var(--tone-b);
+}
+.board-label[data-tone="c"] {
+  background: var(--tone-c);
+}
+.board-label[data-tone="d"] {
+  background: var(--tone-d);
+}
+.board-model {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.board-provider {
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.board-count {
+  margin-top: 2px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.board-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 264px), 1fr));
+  align-content: start;
+  gap: 6px;
+  padding: 8px;
+}
+
+/* 「一覧」の並び */
 .guild-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 272px), 1fr));
-  gap: var(--sp-5);
-  padding: 6px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 288px), 1fr));
+  gap: 10px;
 }
+
+.board-tiles > li,
+.guild-grid > li {
+  display: grid;
+  min-width: 0;
+}
+/* サーバーのタイル。2 つの並びで同じ部品を使う */
 .guild-card {
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
+  gap: 12px;
   min-width: 0;
-  padding: var(--sp-4);
-  border-radius: calc(var(--r-md) + 2px);
-  color: var(--ink);
-  text-decoration: none;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface-2);
+  color: var(--text);
   transition:
-    background var(--dur-fast),
     border-color var(--dur-fast),
-    box-shadow var(--dur-fast);
+    background-color var(--dur-fast),
+    transform var(--dur-fast);
 }
-/* 触れたカードは、線が琥珀の縁に替わる */
+.guild-grid .guild-card {
+  padding: 14px 16px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
 .guild-card:hover {
-  border-color: transparent;
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
 }
-.guild-card:hover::before,
-.guild-card:focus-visible::before {
-  opacity: 1;
+.guild-card .avatar {
+  width: 36px;
+  height: 36px;
+  font-size: 15px;
 }
 .guild-card .body {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 2px;
 }
 .guild-card .name {
-  font-weight: 600;
-  font-size: var(--fs-lg);
-  line-height: 1.35;
+  font-weight: 650;
+  font-size: 14px;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
+/* 印は 1 行目の頭に置き、文は印の右で折り返す */
 .guild-card .meta {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.guild-card .model {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+  align-items: flex-start;
+  gap: 4px;
   min-width: 0;
-  font-size: var(--fs-xs);
-  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--text-3);
+}
+.guild-card .meta .mono-tile {
+  margin-left: -3px;
+}
+.guild-card .meta-text {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
-.guild-card .model .is-text {
-  font-weight: 500;
+.guild-card .model {
+  color: var(--text-2);
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
-.guild-card .model .mono-tile {
-  width: 22px;
-  height: 22px;
+.guild-card .tag {
+  flex: none;
 }
-.guild-card > .ic {
-  color: var(--muted);
-  transition: color var(--dur-fast);
+
+/* 予算のカード（利用料を見られる人だけ） */
+.home-budget {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
-.guild-card:hover > .ic {
-  color: var(--accent-ink);
+.home-budget h2 {
+  margin-top: -8px;
+  font-size: 16px;
+}
+.home-budget-hero {
+  display: flex;
+  flex-direction: column;
+}
+.home-budget-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-3);
+}
+.home-budget-value {
+  font-size: 30px;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+.home-budget-value.is-neg {
+  color: var(--bad);
+}
+/* メーター（参照元のメーターと同じ形）: 使った分だけアクセントの帯が伸びる。超過は赤 */
+.use-track {
+  display: flex;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-3);
+}
+.use-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transform-origin: 0 50%;
+  animation: meter-grow 600ms var(--ease-out) backwards;
+}
+.use-track.is-over .use-fill {
+  background: var(--bad);
+}
+.home-budget-rows {
+  display: flex;
+  flex-direction: column;
+}
+.home-budget-rows > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+.home-budget-rows dt {
+  color: var(--text-3);
+  font-weight: 600;
+}
+.home-budget-rows dd {
+  font-weight: 650;
+  text-align: right;
+}
+.home-budget-note {
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.65;
+}
+.home-budget-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+}
+.home-budget-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 /* ============ モデル管理: ChatGPT のマスターアカウント ============ */
 .account-list {
   display: flex;
   flex-direction: column;
-  padding: 0 20px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  padding: 2px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
   background: var(--surface);
-  box-shadow: var(--card-shadow);
 }
 .account-list li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sp-2) var(--sp-3);
-  padding: var(--sp-3) 0;
-  border-bottom: 1px solid var(--line);
+  gap: 8px 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
   overflow-wrap: anywhere;
 }
 .account-list > li:last-child {
@@ -100,13 +278,14 @@
   flex-direction: column;
   gap: 6px;
   align-items: flex-start;
-  padding: var(--sp-3) var(--sp-4);
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--r-md);
-  background: var(--wash);
+  padding: 14px 16px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r);
+  font-size: 14px;
 }
 .auth-box .code-big {
-  font-size: var(--fs-xl);
+  font-size: 20px;
+  font-weight: 700;
   letter-spacing: 0.06em;
 }
 
@@ -116,7 +295,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sp-3);
+  gap: 12px;
 }
 .month-nav {
   display: inline-flex;
@@ -126,27 +305,28 @@
 .month-nav strong {
   min-width: 9ch;
   text-align: center;
-  font-size: var(--fs-lg);
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
 }
 /* 月の名前の下に、集計する期間（5日〜翌月4日）を出す */
 .month-nav strong small {
   display: block;
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  font-weight: 400;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 500;
 }
 .month-meta {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-3);
-  color: var(--muted);
-  font-size: var(--fs-xs);
+  gap: 12px;
+  color: var(--text-3);
+  font-size: 12.5px;
 }
 .analytics-report {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-6);
+  gap: 28px;
   transition: opacity var(--dur-fast);
 }
 /* 読み込み中は前の月の表示を薄くして残す（枠が跳ねない） */
@@ -159,31 +339,31 @@
   display: grid;
   grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
   padding: 0 20px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
   background: var(--surface);
-  box-shadow: var(--card-shadow);
 }
 /* 利用状況の累計（#116）: 見出しの一文と枠を近づける */
 .usage-all-time {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-3);
+  gap: 12px;
 }
 .stat {
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: var(--sp-4) var(--sp-4) var(--sp-4) 0;
+  padding: 18px 16px 18px 0;
 }
 .stat + .stat {
-  padding-left: var(--sp-4);
-  border-left: 1px solid var(--line);
+  padding-left: 16px;
+  border-left: 1px solid var(--border);
 }
 .stat-label {
-  color: var(--muted);
-  font-size: var(--fs-xs);
+  color: var(--text-3);
+  font-size: 12.5px;
+  font-weight: 600;
 }
 .stat-line {
   display: flex;
@@ -192,27 +372,27 @@
   gap: 6px 10px;
 }
 .stat-value {
-  font-size: var(--fs-2xl);
-  font-weight: 400;
+  font-size: 26px;
+  font-weight: 750;
   line-height: 1.2;
   letter-spacing: -0.03em;
-  color: var(--ink);
+  color: var(--text);
 }
 .stat-value.is-neg {
-  color: var(--danger);
+  color: var(--bad);
 }
 .stat-note {
-  color: var(--ink-2);
-  font-size: var(--fs-xs);
+  color: var(--text-2);
+  font-size: 12.5px;
   line-height: 1.65;
 }
 .stat-note.is-error {
-  color: var(--danger);
+  color: var(--bad);
 }
-/* メーター: 使った分だけ琥珀の帯が伸びる。超過は赤 */
+/* メーター: 使った分だけアクセントの帯が伸びる。超過は赤 */
 .meter {
   position: relative;
-  height: 12px;
+  height: 14px;
   margin: 2px 0 4px;
   container-type: inline-size;
 }
@@ -221,33 +401,31 @@
   position: absolute;
   left: 0;
   right: 0;
-  top: 4px;
-  height: 4px;
-  border-radius: 4px;
-  background: var(--well);
-  box-shadow: inset 0 0 0 1px var(--line);
+  top: 3px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-3);
 }
 .meter-fill {
   position: absolute;
   left: 0;
-  top: 4px;
-  height: 4px;
+  top: 3px;
+  height: 8px;
   max-width: 100%;
-  border-radius: 4px;
+  border-radius: 999px;
   background: var(--accent);
   transform-origin: 0 50%;
   animation: meter-grow 600ms var(--ease-out) backwards;
 }
 .meter.is-over .meter-fill {
-  background: var(--danger);
-  box-shadow: none;
+  background: var(--bad);
 }
 .meter i {
   position: absolute;
-  top: 1px;
+  top: 0;
   width: 1px;
-  height: 10px;
-  background: var(--line-strong);
+  height: 14px;
+  background: var(--text-3);
   opacity: 0.7;
 }
 @keyframes meter-grow {
@@ -258,26 +436,29 @@
 .chart-panel {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-3);
-  padding: var(--sp-4);
+  gap: 12px;
+  padding: 18px 20px;
 }
 .chart-head {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 6px var(--sp-4);
+  gap: 6px 16px;
+}
+.chart-head h2 {
+  font-size: 16px;
 }
 .chart-head p {
-  color: var(--ink-2);
-  font-size: var(--fs-sm);
+  color: var(--text-2);
+  font-size: 13px;
 }
 .legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px var(--sp-4);
-  color: var(--ink-2);
-  font-size: var(--fs-xs);
+  gap: 6px 16px;
+  color: var(--text-2);
+  font-size: 12px;
 }
 .legend li {
   display: inline-flex;
@@ -286,9 +467,9 @@
 }
 .legend i {
   display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 2px;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
 }
 .legend .k-in {
   background: var(--bar);
@@ -300,14 +481,14 @@
 .legend .k-over {
   background: repeating-linear-gradient(
     45deg,
-    var(--danger) 0 3px,
-    var(--danger-deep) 3px 5px
+    var(--bad) 0 3px,
+    color-mix(in srgb, var(--bad) 60%, var(--surface)) 3px 5px
   );
 }
 .legend .k-guide {
   height: 0;
   width: 16px;
-  border-top: 1px dashed var(--ink);
+  border-top: 1px dashed var(--text);
   border-radius: 0;
 }
 /* 読み取り欄: 選んだ日の値はグラフの外に出し、棒や凡例に重ねない */
@@ -324,27 +505,26 @@
   padding: 6px 10px;
   white-space: nowrap;
   transform: translateX(-50%);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-sm);
-  background: var(--raised);
-  box-shadow: var(--card-shadow);
-  font-size: var(--fs-xs);
-  color: var(--ink-2);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 12px;
+  color: var(--text-2);
 }
 .chart-tip strong {
-  font-size: var(--fs-md);
-  font-weight: 400;
-  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
 }
 .chart-tip .is-over {
-  color: var(--danger);
+  color: var(--bad);
 }
 .chart-hint {
   position: absolute;
   top: 10px;
   left: 0;
-  color: var(--muted);
-  font-size: var(--fs-xs);
+  color: var(--text-3);
+  font-size: 12px;
 }
 .chart {
   position: relative;
@@ -355,18 +535,18 @@
   overflow: visible;
 }
 .chart-grid {
-  stroke: var(--line);
+  stroke: var(--border);
   stroke-width: 1;
   shape-rendering: crispEdges;
 }
 .chart-tick {
   font-size: 11px;
-  fill: var(--muted);
+  fill: var(--text-3);
 }
-/* 棒: 線の色の単色。選んだ日だけ琥珀（#142） */
+/* 棒: 無彩色の単色。選んだ日だけアクセント */
 .chart-panel {
-  /* 地に対して 3 以上になる濃さ */
-  --bar: color-mix(in oklch, var(--ink) 45%, var(--surface));
+  /* 面に対して 3 以上になる濃さ */
+  --bar: color-mix(in srgb, var(--text-2) 62%, var(--surface));
 }
 .chart-bar {
   fill: var(--bar);
@@ -379,10 +559,17 @@
   fill: var(--accent);
 }
 .chart-bar.is-over {
-  fill: var(--danger);
-  stroke: var(--danger);
+  fill: var(--bad);
+  stroke: var(--bad);
   stroke-width: 1;
   filter: none;
+}
+/* 超過の棒の斜線（Analytics.tsx の pattern）。凡例の .k-over と同じ 2 色 */
+.chart-over-a {
+  fill: var(--bad);
+}
+.chart-over-b {
+  fill: color-mix(in srgb, var(--bad) 60%, var(--surface));
 }
 @keyframes bar-grow {
   from {
@@ -390,7 +577,7 @@
   }
 }
 .chart-guide {
-  stroke: var(--ink);
+  stroke: var(--text);
   stroke-width: 1;
   stroke-dasharray: 3 4;
   opacity: 0.85;
@@ -398,7 +585,7 @@
 }
 .chart-guide-label {
   font-size: 11px;
-  fill: var(--ink-2);
+  fill: var(--text-2);
 }
 .chart-active {
   fill: var(--accent-soft);
@@ -412,41 +599,41 @@
 .budget-panel {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-3);
-  padding: var(--sp-4);
+  gap: 12px;
+  padding: 18px 20px;
 }
 .budget-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px var(--sp-3);
+  gap: 6px 12px;
 }
 .budget-head h2 {
-  font-size: var(--fs-md);
-  font-weight: 600;
+  font-size: 16px;
 }
 .budget-desc {
-  margin-top: calc(var(--sp-2) * -1);
-  color: var(--ink-2);
-  font-size: var(--fs-sm);
+  margin-top: -6px;
+  color: var(--text-2);
+  font-size: 13.5px;
 }
 .budget-amount {
-  font-weight: 400;
-  color: var(--ink);
+  font-weight: 650;
+  color: var(--text);
 }
 .budget-form {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: var(--sp-3);
+  gap: 12px;
 }
 .budget-field {
   display: flex;
   flex-direction: column;
   gap: 4px;
   min-width: 0;
-  color: var(--muted);
-  font-size: var(--fs-xs);
+  color: var(--text-3);
+  font-size: 12.5px;
+  font-weight: 600;
 }
 .budget-field-model {
   flex: 1 1 280px;
@@ -462,8 +649,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: var(--ink-2);
-  font-size: var(--fs-sm);
+  color: var(--text-2);
+  font-size: 13.5px;
 }
 .budget-usd .input {
   flex: 1;
@@ -471,7 +658,7 @@
 }
 .budget-actions {
   display: flex;
-  gap: var(--sp-2);
+  gap: 8px;
 }
 .budget-actions .btn {
   min-height: 36px;
@@ -483,7 +670,7 @@
 .budget-current {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px var(--sp-5);
+  gap: 6px 24px;
   margin: 0;
 }
 .budget-current > div {
@@ -494,14 +681,15 @@
   min-width: 0;
 }
 .budget-current dt {
-  color: var(--muted);
-  font-size: var(--fs-xs);
+  color: var(--text-3);
+  font-size: 12.5px;
+  font-weight: 600;
 }
 .budget-current dd {
   margin: 0;
-  color: var(--ink);
-  font-size: var(--fs-sm);
-  font-weight: 500;
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 650;
   overflow-wrap: anywhere;
 }
 
@@ -514,7 +702,7 @@
     border-left: 0;
   }
   .stat:nth-child(n + 3) {
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--border);
   }
 }
 @media (max-width: 760px) {
@@ -523,15 +711,11 @@
   .chart-panel,
   .budget-panel {
     max-width: none;
-    margin-inline: calc(var(--pad) * -1);
-    padding-inline: var(--pad);
+    margin-inline: calc(var(--gutter) * -1);
+    padding-inline: var(--gutter);
     border-left: 0;
     border-right: 0;
     border-radius: 0;
-  }
-  .chart-panel.frame::before,
-  .budget-panel.frame::before {
-    inset: -1px 0;
   }
   .budget-field-model,
   .budget-field-effort,
@@ -546,18 +730,35 @@
     flex: 1;
     min-height: 40px;
   }
-  .guild-grid {
-    gap: var(--sp-4);
-  }
   .month-meta {
     width: 100%;
     justify-content: space-between;
   }
   .chart-panel {
-    padding-block: var(--sp-3);
+    padding-block: 14px;
   }
   .cost-table {
     min-width: 340px;
+  }
+  /* モデル別の行は、ラベルを上に置いて縦に積む */
+  .board-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .board-label {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: flex-start;
+    gap: 2px 10px;
+    padding: 8px 12px;
+  }
+  .board-count {
+    margin: 0 0 0 auto;
+  }
+  .home-tools .head-search {
+    flex-basis: 100%;
+    max-width: none;
+    order: 3;
   }
 }
 @media (max-width: 420px) {
@@ -570,6 +771,6 @@
     border-left: 0;
   }
   .stat + .stat {
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--border);
   }
 }

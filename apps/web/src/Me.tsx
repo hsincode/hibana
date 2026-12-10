@@ -57,7 +57,7 @@ type Owner = { discord_id: string; username: string; role: string };
 /**
  * 個人設定 1 件の読み書き。`endpoint` が GET と PATCH の両方の宛先で、
  * 本人のものでもほかのユーザーのものでも、PATCH の形は同じ。
- * `.page` の子として並ぶので、包む要素は持たない。持ち主を替えるときは `key` で作り直す。
+ * `.page` の子として並ぶ（読み取り板と設定の 2 列）。持ち主を替えるときは `key` で作り直す。
  */
 function PersonalSettings({
   endpoint,
@@ -123,7 +123,8 @@ function PersonalSettings({
         )}
 
         {ready && (
-          <>
+          // 読み取り板は HTML では設定より先に置く: 狭い幅では設定の上、広い幅では右の列に出る。
+          <div className="cols">
             <Effective
               title={`${subject}の上書き`}
               caption={
@@ -143,22 +144,24 @@ function PersonalSettings({
                 },
               ]}
             />
-            <AgentSections
-              scope="me"
-              catalog={cat}
-              settings={settings}
-              role={role}
-              patch={patch}
-            />
-            <ContextSection
-              scope="me"
-              value={settings.context?.text ?? ""}
-              personaOverride={settings.context?.persona_override ?? false}
-              draft={draft}
-              onDraft={setDraft}
-              patch={patch}
-            />
-          </>
+            <div className="cols-main">
+              <AgentSections
+                scope="me"
+                catalog={cat}
+                settings={settings}
+                role={role}
+                patch={patch}
+              />
+              <ContextSection
+                scope="me"
+                value={settings.context?.text ?? ""}
+                personaOverride={settings.context?.persona_override ?? false}
+                draft={draft}
+                onDraft={setDraft}
+                patch={patch}
+              />
+            </div>
+          </div>
         )}
 
         <ToastArea toasts={toasts} />
@@ -177,7 +180,7 @@ export function MePage() {
   }, []);
 
   return (
-    <div className="page">
+    <div className="page is-wide">
       <header className="page-head">
         <h1>マイ設定</h1>
         <p className="lead">
@@ -207,7 +210,7 @@ export function UserSettingsPage() {
   useEffect(() => setOwner(null), [id]);
 
   return (
-    <div className="page">
+    <div className="page is-wide">
       <header className="page-head">
         <div className="page-head-row">
           <h1>{owner ? owner.username : "ユーザー"} の個人設定</h1>

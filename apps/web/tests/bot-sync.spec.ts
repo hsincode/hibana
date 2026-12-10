@@ -270,7 +270,7 @@ test("sync tracking survives page navigation and notifies on the destination pag
   // Navigate to a page without autosave while bot sync is still pending.
   await page
     .getByRole("navigation", { name: "メイン", exact: true })
-    .getByRole("link", { name: "すべての成果物" })
+    .getByRole("link", { name: "成果物", exact: true })
     .click();
   await expect(page).toHaveURL(/\/artifacts$/);
   await expect(page.locator(".topbar").getByRole("status")).toContainText(

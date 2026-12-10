@@ -579,14 +579,27 @@ test("responsive pages, theme persistence, and account menu", async ({
       animations: "disabled",
     });
   }
-  await page.getByRole("button", { name: "ナビゲーションを開く" }).click();
+  // Narrow screens have no drawer (#202): the header's nav is a strip on a second
+  // row that scrolls sideways, and it brings the page it is on into view.
+  const nav = page.getByRole("navigation", { name: "メイン", exact: true });
+  await expect(nav).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "ナビゲーションを開く" }),
+  ).toHaveCount(0);
+  const last = nav.getByRole("link", { name: "モデル", exact: true });
+  await expect(last).not.toBeInViewport();
+  await page.goto("/models");
+  await expect(last).toHaveAttribute("aria-current", "page");
+  await expect(last).toBeInViewport();
+  // A server's pages are reached from the tab strip under its heading.
+  await nav.getByRole("link", { name: "サーバー", exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.getByRole("link", { name: /Design workspace/ }).click();
   await page
-    .getByRole("navigation", { name: "メイン", exact: true })
+    .getByRole("navigation", { name: "サーバーのページ" })
     .getByRole("link", { name: "スキル" })
     .click();
-  await expect(
-    page.getByRole("navigation", { name: "メイン", exact: true }),
-  ).toBeHidden();
+  await expect(page).toHaveURL(/\/g\/100\/skills$/);
   await page.getByRole("button", { name: "外観を変更" }).click();
   await page.getByRole("menuitemradio", { name: "ダーク" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -778,7 +791,11 @@ test("capture review gallery", async ({ page }) => {
     await capture("account", "アカウントメニュー", false);
     await page.keyboard.press("Escape");
     if (device === "mobile") {
-      await page.getByRole("button", { name: "ナビゲーションを開く" }).click();
+      // No drawer (#202): the nav strip scrolled to its end.
+      await page
+        .getByRole("navigation", { name: "メイン", exact: true })
+        .getByRole("link", { name: "モデル", exact: true })
+        .scrollIntoViewIfNeeded();
       await capture("navigation", "モバイルナビゲーション", false);
     }
     await page.goto("/g/100");
@@ -1187,7 +1204,7 @@ for (const [url, path, width] of [
    the command palette, the server switcher and how a save is shown.
    ============================================================ */
 
-test("server settings are split into six pages, reachable from the sidebar and the tab strip", async ({
+test("server settings are split into pages, reachable from the tab strip at every width", async ({
   page,
 }) => {
   await mockApi(page);
@@ -1217,13 +1234,19 @@ test("server settings are split into six pages, reachable from the sidebar and t
     page.getByRole("heading", { name: "/switch モデル", level: 2 }),
   ).toBeVisible();
   const readsAfterLoad = settingsReads;
-  await expect(tabs).toBeHidden();
+  // There is no sidebar (#202): the tab strip under the server's heading is shown
+  // at every width, and the header's nav marks サーバー as where the page belongs.
+  await expect(tabs).toBeVisible();
+  await expect(
+    nav.getByRole("link", { name: "サーバー", exact: true }),
+  ).toHaveAttribute("aria-current", "true");
+  await expect(nav.locator('[aria-current="page"]')).toHaveCount(0);
   for (const p of GUILD_PAGES) {
-    const link = nav.getByRole("link", { name: p.label, exact: true });
+    const link = tabs.getByRole("link", { name: p.label, exact: true });
     await link.click();
     await expect(page).toHaveURL(new RegExp(`${guildPath("100", p.path)}$`));
     await expect(link).toHaveAttribute("aria-current", "page");
-    await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
+    await expect(tabs.locator('[aria-current="page"]')).toHaveCount(1);
     await expect(
       page.getByRole("heading", { name: "Design workspace", level: 1 }),
     ).toBeVisible();
@@ -1239,9 +1262,9 @@ test("server settings are split into six pages, reachable from the sidebar and t
   // The pages share one copy of the settings: moving between them does not load it again.
   expect(settingsReads).toBe(readsAfterLoad);
 
-  // Narrow screens: the sidebar is a drawer, so the same six pages are a tab strip.
+  // Narrow screens: the same strip, scrolling sideways inside itself.
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(nav).toBeHidden();
+  await expect(nav).toBeVisible();
   await expect(tabs.getByRole("link")).toHaveText(
     GUILD_PAGES.map((p) => p.label),
   );
@@ -1524,8 +1547,12 @@ test("the server switcher filters by name or ID and keeps the kind of page", asy
   await mockApi(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/g/100/tools");
+  // The switcher sits beside the server's heading (#202). Its name says which
+  // server it is on; the heading next to it shows the same name.
   const switcher = page.getByRole("button", { name: /^サーバーを切り替える/ });
-  await expect(switcher).toContainText("Design workspace");
+  await expect(switcher).toHaveAccessibleName(
+    "サーバーを切り替える（今は Design workspace）",
+  );
   await switcher.click();
   const search = page.getByRole("combobox", { name: "サーバーを探す" });
   await expect(search).toBeFocused();
@@ -1540,7 +1567,9 @@ test("the server switcher filters by name or ID and keeps the kind of page", asy
   await expect(
     page.getByRole("heading", { name: "開発コミュニティ", level: 1 }),
   ).toBeVisible();
-  await expect(switcher).toContainText("開発コミュニティ");
+  await expect(switcher).toHaveAccessibleName(
+    "サーバーを切り替える（今は 開発コミュニティ）",
+  );
   await expect(switcher).toBeFocused();
   // Escape and a click elsewhere close it without moving.
   await switcher.click();
@@ -1552,22 +1581,15 @@ test("the server switcher filters by name or ID and keeps the kind of page", asy
   await expect(search).toBeHidden();
   await expect(page).toHaveURL(/\/g\/200\/tools$/);
 
-  // In the drawer, Escape closes the switcher first and the drawer second.
+  // Narrow screens: the same button, under the heading; Escape gives the focus back to it.
   await page.setViewportSize({ width: 390, height: 844 });
-  const toggle = page.getByRole("button", { name: "ナビゲーションを開く" });
-  await toggle.click();
-  await expect(switcher).toBeFocused();
   await switcher.click();
+  await expect(search).toBeFocused();
+  await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Escape");
   await expect(search).toBeHidden();
-  await expect(
-    page.getByRole("navigation", { name: "メイン", exact: true }),
-  ).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(
-    page.getByRole("navigation", { name: "メイン", exact: true }),
-  ).toBeHidden();
-  await expect(toggle).toBeFocused();
+  await expect(switcher).toBeFocused();
+  await expect(page).toHaveURL(/\/g\/200\/tools$/);
 });
 
 test("a save shows on the row and in the top bar, and a failed save rolls the control back", async ({
@@ -1589,7 +1611,7 @@ test("a save shows on the row and in the top bar, and a failed save rolls the co
   // Only an upper bound is promised: nothing tells the dashboard when the bot picked it up.
   await expect(status).toContainText("bot への反映は最大 30 秒");
   await expect(mark).toHaveText("保存済み");
-  // The saved mark, on the row and in the top bar, sends out one spark (#142).
+  // The saved mark, on the row and in the header, sends out one ring (.spark, #202).
   for (const spark of [
     mark.locator(".m.is-saved.spark"),
     status.locator(".save-glyph.spark"),
@@ -1766,6 +1788,153 @@ test("実際の動作 shows what a combination of settings does, not just what w
   await expect(unused("g-effort")).toHaveCount(0);
 });
 
+// #202: the server list. One row a model, or a plain list; a tile says how the
+// server runs with the values the list API saves beside the model.
+test("the server list groups servers by model, shows how each runs, and remembers the view (#202)", async ({
+  page,
+}) => {
+  await mockApi(page);
+  const saved = { jev_enabled: true, icon: null };
+  await page.route("**/api/guilds", (route) =>
+    route.fulfill({
+      json: {
+        guilds: [
+          {
+            ...saved,
+            id: "100",
+            name: "Reading",
+            preset: "claude-haiku-5-5",
+            provider: "anthropic",
+            effort: "high",
+            subagent_mode: "multi",
+            can_manage: true,
+          },
+          {
+            ...saved,
+            id: "200",
+            name: "Lounge",
+            preset: "claude-haiku-5-5",
+            provider: "anthropic",
+            effort: "low",
+            subagent_mode: "off",
+            can_manage: false,
+          },
+          {
+            ...saved,
+            id: "300",
+            name: "Builders",
+            preset: "gpt-6-luna",
+            provider: "codex_plus",
+            effort: "max",
+            subagent_mode: "ultra",
+            can_manage: true,
+          },
+          {
+            ...saved,
+            id: "400",
+            name: "Fresh",
+            preset: null,
+            provider: null,
+            effort: null,
+            subagent_mode: "on",
+            can_manage: true,
+          },
+        ],
+      },
+    }),
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await expect(page.locator(".lead")).toHaveText(
+    "4 件のサーバーを開けます。設定を変えられるのは 3 件で、残りは見るだけです。",
+  );
+  // One row a model: the row with the most servers first, the servers without a model last.
+  const rows = page.locator(".board-row");
+  const tiles = page.locator(".guild-card");
+  const tile = (name: string) => tiles.filter({ hasText: name });
+  const haiku = modelName({ provider: "anthropic", model: "claude-haiku-5-5" });
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toHaveAccessibleName(`${haiku}（Anthropic）`);
+  await expect(rows.nth(0).getByRole("heading", { level: 2 })).toHaveText(
+    haiku,
+  );
+  await expect(rows.nth(0).locator(".board-label")).toContainText("Anthropic");
+  await expect(rows.nth(0).locator(".board-label")).toContainText("2 サーバー");
+  await expect(rows.nth(0).locator(".guild-card")).toHaveCount(2);
+  await expect(rows.nth(2)).toHaveAccessibleName(
+    "モデルを選んでいないサーバー",
+  );
+  // A tile says how the server runs, as 実際の動作 on its own page does: an Anthropic
+  // model runs without subagents whatever is saved, and Ultra raises the effort to xhigh.
+  await expect(tile("Reading")).toContainText(
+    "effort high ・ サブエージェント off",
+  );
+  await expect(tile("Builders")).toContainText(
+    "effort xhigh ・ サブエージェント ultra",
+  );
+  await expect(tile("Fresh")).toContainText("モデルを選んでいません");
+  // A server the user may only look at says so (#166).
+  await expect(tile("Lounge")).toContainText("見るだけ");
+  await expect(tile("Reading")).not.toContainText("見るだけ");
+  await page.screenshot({
+    path: "test-results/servers-board-1440.png",
+    fullPage: true,
+    animations: "disabled",
+  });
+
+  const scope = page.getByRole("group", { name: "表示するサーバー" });
+  await scope.getByRole("button", { name: /^見るだけ/ }).click();
+  await expect(tiles).toHaveText([/Lounge/]);
+  await expect(rows).toHaveCount(1);
+  await scope.getByRole("button", { name: /^管理できる/ }).click();
+  await expect(tiles).toHaveCount(3);
+  const search = page.getByRole("searchbox", { name: "サーバーを絞り込み" });
+  await search.fill("300");
+  await expect(tiles).toHaveText([/Builders/]);
+  await search.fill("no such server");
+  await expect(page.getByText("一致するサーバーがない")).toBeVisible();
+  await search.fill("");
+  await scope.getByRole("button", { name: /^すべて/ }).click();
+  await expect(tiles).toHaveCount(4);
+
+  // The plain list names the model on each tile, and the choice of view is kept.
+  const view = page.getByRole("group", { name: "並べ方" });
+  await view.getByRole("button", { name: "一覧" }).click();
+  await expect(rows).toHaveCount(0);
+  await expect(page.locator(".guild-grid .guild-card")).toHaveCount(4);
+  await expect(tile("Reading")).toContainText(haiku);
+  await expect(tile("Reading")).toContainText(
+    "effort high ・ サブエージェント off",
+  );
+  await page.reload();
+  await expect(view.getByRole("button", { name: "一覧" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.locator(".guild-grid .guild-card")).toHaveCount(4);
+
+  // Both views fit narrow screens.
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const name of ["モデル別", "一覧"]) {
+      await view.getByRole("button", { name }).click();
+      await expect(tiles).toHaveCount(4);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        `${name} at ${width}px`,
+      ).toBe(true);
+    }
+  }
+  await view.getByRole("button", { name: "モデル別" }).click();
+  await page.screenshot({
+    path: "test-results/servers-board-320.png",
+    fullPage: true,
+    animations: "disabled",
+  });
+});
+
 test("overlays stay inside narrow screens", async ({ page }) => {
   await mockApi(page);
   // scrollWidth only sees the document; fixed overlays have to be measured themselves.
@@ -1802,8 +1971,6 @@ test("overlays stay inside narrow screens", async ({ page }) => {
     await page.getByRole("button", { name: "アカウントメニュー" }).click();
     await fits(".pop");
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "ナビゲーションを開く" }).click();
-    await fits(".side");
     await page.getByRole("button", { name: /^サーバーを切り替える/ }).click();
     await fits(".switcher .pop");
   }
@@ -1883,9 +2050,7 @@ test("long names and URLs wrap or scroll inside their own frame", async ({
   }
 });
 
-test("on the login page only the dial's ring keeps turning, and it stops when the OS asks for less (#142)", async ({
-  page,
-}) => {
+test("nothing on the login page keeps moving (#202)", async ({ page }) => {
   await page.route("**/api/**", (route) =>
     route.fulfill({ status: 401, json: { error: "Unauthorized" } }),
   );
@@ -1902,8 +2067,15 @@ test("on the login page only the dial's ring keeps turning, and it stops when th
         )
         .map((el) => el.getAttribute("class")),
     );
-  expect(await looping()).toEqual(["spin"]);
+  expect(await looping()).toEqual([]);
+  // The card's entrance plays once, and not at all when the OS asks for less.
+  const seconds = () =>
+    page
+      .locator(".login-card")
+      .evaluate((el) => parseFloat(getComputedStyle(el).animationDuration));
+  expect(await seconds()).toBeCloseTo(0.38);
   await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await seconds()).toBeLessThan(0.001);
   expect(await looping()).toEqual([]);
 });
 
@@ -1933,7 +2105,7 @@ test("motion plays once, and not at all when the OS asks for less", async ({
   expect(await seconds()).toBeLessThan(0.001);
 });
 
-test("the one typeface is served by the app itself, and IDs use it too (#142)", async ({
+test("the typeface is served by the app itself, and IDs use the device's monospace (#202)", async ({
   page,
   baseURL,
 }) => {
@@ -1950,14 +2122,17 @@ test("the one typeface is served by the app itself, and IDs use it too (#142)", 
       .filter((face) => face.status === "loaded")
       .map((face) => face.family.replace(/"/g, "")),
   );
-  expect(loaded).toContain("Outfit");
-  // No monospace face any more: IDs, values and code are set in Outfit as well.
-  expect(loaded).not.toContain("Red Hat Mono");
+  // Inter is the one face the app ships; the faces it replaced are gone.
+  expect(loaded).toEqual(["Inter Variable"]);
+  expect(
+    await page.locator("h1").evaluate((el) => getComputedStyle(el).fontFamily),
+  ).toMatch(/^"?Inter Variable/);
+  // IDs, values and code are set in the device's monospace face, which is not shipped.
   expect(
     await page
       .locator(".page-head .sub .mono")
       .evaluate((el) => getComputedStyle(el).fontFamily),
-  ).toMatch(/^"?Outfit/);
+  ).toMatch(/^ui-monospace/);
   // No font host, no CDN: every request went to the dashboard's own origin.
   expect([...hosts]).toEqual([new URL(baseURL!).host]);
 });

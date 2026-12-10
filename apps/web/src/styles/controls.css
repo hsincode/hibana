@@ -1,99 +1,77 @@
-/* 部品: ボタン・入力・選択・印・面・重なり・表。縁は 1px の線、選んでいるものだけ琥珀の縁になる。 */
-
-/* 琥珀の 1px の縁（mask で輪だけを残す）。選んでいるカードと、触れた面が共用する */
-.mode[aria-checked="true"]::before,
-.chip-f[aria-pressed="true"]::before,
-.frame::before {
-  content: "";
-  position: absolute;
-  inset: -1px;
-  padding: 1px;
-  border-radius: inherit;
-  pointer-events: none;
-  background: var(--accent);
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-}
+/* 部品: ボタン・入力・選択・印・面・重なり・表。
+   形は参照元のデザインシステムに合わせる（#202）: 縁は 1px の線、角丸は 6 / 10 / 14px、
+   選んでいるものはアクセントの縁と淡い塗り。 */
 
 /* ============ ボタン ============ */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 34px;
-  padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  background: var(--wash);
-  color: var(--ink);
-  font-size: var(--fs-sm);
-  font-weight: 500;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 650;
   line-height: 1.2;
   white-space: nowrap;
-  text-decoration: none;
   transition:
-    background var(--dur-fast),
+    background-color var(--dur-fast),
     border-color var(--dur-fast),
     color var(--dur-fast),
-    box-shadow var(--dur-fast);
+    transform var(--dur-fast);
 }
 .btn:hover:not(:disabled) {
-  background: color-mix(in oklch, var(--ink) 10%, transparent);
-  border-color: color-mix(in oklch, var(--ink) 40%, var(--line-strong));
+  background: var(--surface-2);
+}
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
 }
 .btn:disabled {
-  color: var(--muted);
-  border-color: var(--line);
+  color: var(--text-3);
+  border-color: var(--border);
   background: transparent;
 }
-/* 主ボタン: 単色の塗り。光らせない（触れたときは塗りが少し沈むだけ） */
 .btn-primary {
-  background: var(--fill) border-box;
   border-color: transparent;
-  color: var(--on-fill);
-  font-weight: 600;
-  box-shadow: var(--btn-shadow);
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 .btn-primary:hover:not(:disabled) {
-  background: var(--ink-2) border-box;
-  border-color: transparent;
-  box-shadow: var(--btn-shadow);
+  background: color-mix(in srgb, var(--accent) 88%, var(--text));
 }
 .btn-primary:disabled {
   background: var(--surface-2);
-  border-color: var(--line);
-  color: var(--muted);
-  box-shadow: none;
+  border-color: var(--border);
+  color: var(--text-3);
 }
 .btn-danger {
   background: transparent;
-  color: var(--danger);
-  border-color: color-mix(in oklch, var(--danger) 55%, var(--line));
+  color: var(--bad);
+  border-color: color-mix(in srgb, var(--bad) 45%, var(--border));
 }
 .btn-danger:hover:not(:disabled) {
-  background: var(--danger-soft);
-  border-color: var(--danger);
-  box-shadow: none;
+  background: var(--bad-soft);
+  border-color: var(--bad);
 }
 .btn-ghost {
   background: transparent;
   border-color: transparent;
-  color: var(--ink-2);
+  color: var(--text-2);
 }
 .btn-ghost:hover:not(:disabled) {
-  background: var(--wash);
-  border-color: transparent;
-  color: var(--ink);
-  box-shadow: none;
+  background: var(--surface-2);
+  color: var(--text);
 }
 .btn-sm {
-  min-height: 28px;
-  padding: 0 9px;
-  font-size: var(--fs-xs);
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  gap: 6px;
 }
 .icon-btn {
   display: inline-grid;
@@ -103,28 +81,25 @@
   height: 34px;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--ink-2);
+  border-radius: 8px;
+  background: none;
+  color: var(--text-2);
   transition:
-    background var(--dur-fast),
+    background-color var(--dur-fast),
     color var(--dur-fast),
     border-color var(--dur-fast);
 }
 .icon-btn:hover:not(:disabled) {
-  background: color-mix(in oklch, var(--ink) 9%, transparent);
-  color: var(--ink);
+  background: var(--surface-2);
+  color: var(--text);
 }
 .icon-btn:disabled {
-  color: var(--muted);
+  color: var(--text-3);
   opacity: 0.6;
 }
 .icon-btn.bordered {
-  border-color: var(--line-strong);
-  background: var(--wash);
-}
-.icon-btn.bordered:hover:not(:disabled) {
-  border-color: color-mix(in oklch, var(--ink) 40%, var(--line-strong));
+  border-color: var(--border);
+  background: var(--surface);
 }
 
 /* ============ 入力 ============ */
@@ -133,50 +108,49 @@
 .select-trigger {
   width: 100%;
   min-height: 36px;
-  padding: 6px 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-sm);
-  background: var(--field);
-  color: var(--ink);
-  font-size: var(--fs-md);
+  padding: 6px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
   line-height: 1.5;
-  transition: border-color var(--dur-fast);
-}
-/* 1 行の欄は丸く、複数行の欄は角丸のまま */
-.input,
-.select-trigger {
-  border-radius: 999px;
-  padding-inline: 14px;
+  transition:
+    border-color var(--dur-fast),
+    box-shadow var(--dur-fast);
 }
 .input:hover,
 .textarea:hover,
 .select-trigger:hover:not(:disabled) {
-  border-color: color-mix(in oklch, var(--ink) 40%, var(--line-strong));
+  border-color: color-mix(in srgb, var(--text-3) 60%, var(--border-strong));
 }
-/* フォーカス: 2px の琥珀の線。光は付けない */
+/* フォーカス: アクセントの縁と、淡い輪（参照元の検索欄と同じ） */
 .input:focus-visible,
 .textarea:focus-visible,
 .select-trigger:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 .input::placeholder,
 .textarea::placeholder {
-  color: var(--muted);
+  color: var(--text-3);
 }
 .input.mono,
 .textarea.mono {
-  font-size: var(--fs-sm);
+  font-size: 13px;
 }
 .input[aria-invalid="true"],
 .input:user-invalid {
-  border-color: var(--danger);
-  box-shadow: 0 0 14px -6px var(--danger);
+  border-color: var(--bad);
+  box-shadow: 0 0 0 3px var(--bad-soft);
 }
 .textarea {
   min-height: 150px;
   resize: vertical;
   display: block;
+  border-radius: var(--r);
+  line-height: 1.7;
 }
 .textarea.sm {
   min-height: 72px;
@@ -187,6 +161,7 @@
   justify-content: space-between;
   gap: 8px;
   min-width: 0;
+  font-weight: 600;
   text-align: left;
 }
 .select-trigger > span:first-child {
@@ -198,19 +173,21 @@
 .select-trigger > span:last-child {
   display: flex;
   flex: none;
-  color: var(--ink-2);
+  color: var(--text-3);
 }
 .select-trigger[data-placeholder] > span:first-child {
-  color: var(--muted);
+  color: var(--text-3);
+  font-weight: 400;
 }
 .select-trigger:disabled {
-  color: var(--muted);
-  border-color: var(--line);
+  color: var(--text-3);
+  border-color: var(--border);
+  background: var(--surface-2);
 }
 .field-error {
   margin-top: 6px;
-  color: var(--danger);
-  font-size: var(--fs-xs);
+  color: var(--bad);
+  font-size: 12.5px;
   display: flex;
   gap: 6px;
   align-items: flex-start;
@@ -224,86 +201,99 @@
 }
 .search .ic {
   position: absolute;
-  left: 10px;
+  left: 11px;
   top: 50%;
   margin-top: -8px;
-  color: var(--muted);
+  color: var(--text-3);
   pointer-events: none;
 }
 .search .input {
-  padding-left: 32px;
+  padding-left: 34px;
+  border-color: var(--border);
+  font-size: 13.5px;
 }
 
-/* セグメント: 丸い溝の中で、選んだ駒だけが単色で塗られる */
+/* セグメント: 細い枠の中で、選んだ駒だけが一段明るい面になる */
 .seg {
   display: inline-flex;
-  gap: 2px;
   max-width: 100%;
   padding: 2px;
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  background: var(--field);
-  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
 }
 .seg button {
-  min-width: 52px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
   min-height: 30px;
-  padding: 0 12px;
+  padding: 0 11px;
   border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--ink-2);
-  font-size: var(--fs-sm);
-  font-weight: 500;
+  border-radius: 7px;
+  background: none;
+  color: var(--text-3);
+  font-size: 13px;
+  font-weight: 600;
   white-space: nowrap;
   transition:
-    background var(--dur-fast),
+    background-color var(--dur-fast),
     color var(--dur-fast);
 }
 .seg button:hover:not(:disabled) {
-  background: color-mix(in oklch, var(--ink) 8%, transparent);
-  color: var(--ink);
+  color: var(--text);
 }
-.seg button[aria-pressed="true"],
-.seg button[aria-pressed="true"]:hover {
-  background: var(--fill);
-  color: var(--on-fill);
-  font-weight: 600;
+.seg button[aria-pressed="true"] {
+  background: var(--surface-3);
+  color: var(--text);
 }
 .seg button:disabled {
-  color: var(--muted);
+  opacity: 0.7;
 }
 .seg button:focus-visible {
   outline-offset: -2px;
 }
+.seg.is-mono button {
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
 .seg .count {
   margin-left: 6px;
-  font-size: 11px;
-  opacity: 0.7;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-3);
 }
 
 /* ============ 印 ============ */
+/* チップ: 丸い小さな札。状態（ok / warn / danger）は色と、色の付いた縁で示す */
 .badge {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 1px 8px;
-  border: 1px solid var(--line-strong);
+  min-height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
   border-radius: 999px;
-  color: var(--ink-2);
-  font-size: 11.5px;
-  font-weight: 500;
-  line-height: 1.5;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
   white-space: nowrap;
 }
-.badge.is-ok {
-  color: var(--ok);
-  border-color: color-mix(in oklch, var(--ok) 50%, var(--line));
+.badge.is-ok,
+.badge.is-warn,
+.badge.is-danger {
+  border-color: color-mix(in srgb, var(--tone) 40%, transparent);
+  background: color-mix(in srgb, var(--tone) 12%, transparent);
+  color: var(--tone);
 }
-/* 注意は琥珀と色が近いので、▲ の形も添える（#142） */
+.badge.is-ok {
+  --tone: var(--good);
+}
+/* 注意は、色に加えて ▲ の形も添える（色だけで区別しない） */
 .badge.is-warn {
-  color: var(--warn);
-  border-color: color-mix(in oklch, var(--warn) 50%, var(--line));
+  --tone: var(--warn);
 }
 .badge.is-warn::before {
   content: "";
@@ -313,32 +303,62 @@
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
 .badge.is-danger {
-  color: var(--danger);
-  border-color: color-mix(in oklch, var(--danger) 55%, var(--line));
+  --tone: var(--bad);
 }
 .badge.is-solid {
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
   background: var(--accent-soft);
-  border-color: color-mix(in oklch, var(--accent) 60%, var(--line));
-  color: var(--ink);
+  color: var(--accent);
 }
-/* プロバイダの印を入れる小さな枠。印は文字と同じ色にして、色数を増やさない */
+/* タグ: 角の立った小さな札。行やカードの補足に使う */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.tag.is-accent {
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  color: var(--accent);
+}
+.tag.is-warn {
+  border-color: color-mix(in srgb, var(--warn) 45%, transparent);
+  color: var(--warn);
+}
+/* プロバイダの印を入れる小さな枠。印は文字と同じ色 */
 .mono-tile {
   display: inline-grid;
   place-items: center;
   flex: none;
   width: 28px;
   height: 28px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-sm);
+  border: 1px solid var(--border);
+  border-radius: 8px;
   font-size: 11px;
-  color: var(--ink-2);
-  background: var(--field);
+  color: var(--text-2);
+  background: var(--surface-2);
 }
 .mono-tile.lg {
   width: 40px;
   height: 40px;
+  border-radius: var(--r);
   font-size: 13px;
 }
+.mono-tile.sm {
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+}
+/* サーバーは角丸の四角（参照元のアイコンと同じ 22%）、人は丸 */
 .avatar {
   display: inline-grid;
   place-items: center;
@@ -346,53 +366,52 @@
   width: 40px;
   height: 40px;
   overflow: hidden;
-  border: 1px solid var(--line-strong);
-  border-radius: calc(var(--r-sm) + 3px);
-  background: var(--surface-2);
-  color: var(--ink);
-  font-weight: 600;
-  font-size: var(--fs-lg);
+  border-radius: 22%;
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  color: var(--text);
+  font-weight: 700;
+  font-size: 16px;
+  line-height: 1;
   object-fit: cover;
 }
 .avatar.sm {
   width: 24px;
   height: 24px;
-  font-size: var(--fs-xs);
-  border-radius: 7px;
+  font-size: 12px;
+}
+.avatar.lg {
+  width: 52px;
+  height: 52px;
+  font-size: 20px;
 }
 .avatar.round {
   border-radius: 50%;
 }
 kbd {
-  padding: 1px 5px;
-  border: 1px solid var(--line-strong);
+  padding: 1px 6px;
+  border: 1px solid var(--border-strong);
   border-radius: 5px;
-  background: var(--wash);
+  background: var(--surface-2);
+  font-family: var(--mono);
   font-size: 11px;
-  color: var(--ink-2);
+  color: var(--text-2);
   white-space: nowrap;
 }
 .link {
-  color: var(--ink);
-  text-decoration: underline;
-  text-decoration-color: color-mix(
-    in oklch,
-    var(--accent) 60%,
-    var(--line-strong)
-  );
+  color: var(--accent);
   text-underline-offset: 3px;
   overflow-wrap: anywhere;
 }
 .link:hover {
-  color: var(--accent-ink);
-  text-decoration-color: currentColor;
+  text-decoration: underline;
 }
 .pending {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--ink-2);
-  font-size: var(--fs-xs);
+  color: var(--text-2);
+  font-size: 12.5px;
 }
 .pending::before {
   content: "";
@@ -401,25 +420,15 @@ kbd {
   border: 1px solid var(--accent);
   border-radius: 50%;
 }
-/* 読み込み中: 12 本の目盛りの輪が、1 目盛りずつ刻んで回る。
-   目盛りは mask で切り出し、半分を薄くして向きが分かるようにする */
+/* 読み込み中: 細い輪の 1/4 だけがアクセントで、回り続ける */
 .spinner {
   width: 16px;
   height: 16px;
   flex: none;
+  border: 2px solid var(--surface-3);
+  border-top-color: var(--accent);
   border-radius: 50%;
-  background: conic-gradient(
-    var(--ink) 0 50%,
-    color-mix(in oklch, var(--ink) 35%, transparent) 50% 100%
-  );
-  -webkit-mask:
-    repeating-conic-gradient(#000 0 9deg, transparent 9deg 30deg),
-    radial-gradient(circle, transparent 0 4px, #000 4.5px);
-  -webkit-mask-composite: source-in;
-  mask:
-    repeating-conic-gradient(#000 0 9deg, transparent 9deg 30deg) intersect,
-    radial-gradient(circle, transparent 0 4px, #000 4.5px);
-  animation: spin 1.2s steps(12) infinite;
+  animation: spin 0.9s linear infinite;
 }
 @keyframes spin {
   to {
@@ -430,65 +439,45 @@ kbd {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: var(--ink-2);
-  font-size: var(--fs-sm);
+  color: var(--text-2);
+  font-size: 13.5px;
 }
 
-/* 火花: 保存できたとき、印のまわりに 8 本の琥珀の線が 1 回散る（#142）。
-   線は放射の縞と輪の mask を重ねて切り出す（色は琥珀 1 色で、グラデーションにはしない） */
+/* 保存できたとき、印のまわりにアクセントの輪が 1 回広がって消える */
 .spark {
   position: relative;
 }
 .spark::after {
   content: "";
   position: absolute;
-  inset: -8px;
+  inset: -4px;
+  border: 1.5px solid var(--accent);
   border-radius: 50%;
-  background: var(--accent);
   pointer-events: none;
   opacity: 0;
-  -webkit-mask-image:
-    repeating-conic-gradient(from -5deg, #000 0 10deg, transparent 10deg 45deg),
-    radial-gradient(
-      circle closest-side,
-      transparent 52%,
-      #000 54% 96%,
-      transparent 98%
-    );
-  -webkit-mask-composite: source-in;
-  mask-image:
-    repeating-conic-gradient(from -5deg, #000 0 10deg, transparent 10deg 45deg),
-    radial-gradient(
-      circle closest-side,
-      transparent 52%,
-      #000 54% 96%,
-      transparent 98%
-    );
-  mask-composite: intersect;
-  animation: spark-burst 560ms var(--ease-out) 1;
+  animation: ring-out 560ms var(--ease-out) 1;
 }
-@keyframes spark-burst {
+@keyframes ring-out {
   from {
-    opacity: 1;
-    transform: scale(0.45);
+    opacity: 0.9;
+    transform: scale(0.5);
   }
   to {
     opacity: 0;
-    transform: scale(1.2);
+    transform: scale(1.5);
   }
 }
 
-/* 面: 細い線の角丸。琥珀の縁は、普段は隠しておき、部品ごとに出す */
-.frame {
+/* 面: 1px の線と 14px の角丸（参照元のカードと同じ） */
+.frame,
+.card {
   position: relative;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
   background: var(--surface);
-  box-shadow: var(--card-shadow);
 }
-.frame::before {
-  opacity: 0;
-  transition: opacity var(--dur-fast);
+.card {
+  padding: 18px 20px;
 }
 
 /* ============ 空・読み込み・エラー ============ */
@@ -497,22 +486,22 @@ kbd {
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
-  padding: var(--sp-6) var(--sp-5);
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--r-md);
-  background: var(--wash);
-  color: var(--ink-2);
+  padding: 32px 24px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r-lg);
+  color: var(--text-2);
+  font-size: 14px;
 }
 .empty strong {
-  font-size: var(--fs-lg);
-  font-weight: 600;
-  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
 }
 .empty .btn {
-  margin-top: var(--sp-2);
+  margin-top: 8px;
 }
 .empty-title {
-  font-size: var(--fs-lg);
+  font-size: 16px;
   line-height: 1.5;
   letter-spacing: 0;
 }
@@ -520,31 +509,31 @@ kbd {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  padding: var(--sp-3) var(--sp-4);
-  border: 1px solid color-mix(in oklch, var(--danger) 55%, var(--line));
-  border-radius: calc(var(--r-sm) + 2px);
-  background: var(--danger-soft);
-  color: var(--ink);
-  font-size: var(--fs-sm);
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--bad) 45%, var(--border));
+  border-radius: var(--r);
+  background: var(--bad-soft);
+  color: var(--text);
+  font-size: 13.5px;
   overflow-wrap: anywhere;
 }
 .alert .ic {
-  color: var(--danger);
-  margin-top: 3px;
+  color: var(--bad);
+  margin-top: 4px;
 }
 .alert > span {
   min-width: 0;
 }
 .skeleton {
   display: block;
-  border-radius: var(--r-sm);
+  border-radius: var(--r);
   background: var(--surface-2);
 }
 .skel-stack {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-4);
-  max-width: 880px;
+  gap: 16px;
+  max-width: var(--measure);
 }
 
 /* ============ 重なり ============ */
@@ -554,7 +543,7 @@ kbd {
   z-index: var(--z-overlay);
   display: grid;
   place-items: center;
-  padding: var(--sp-4);
+  padding: 16px;
   background: var(--scrim);
   overflow-y: auto;
   grid-template-columns: minmax(
@@ -572,9 +561,9 @@ kbd {
   position: relative;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--line-strong);
-  border-radius: calc(var(--r-md) + 2px);
-  background: var(--raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-lg);
+  background: var(--surface);
   box-shadow: var(--shadow);
 }
 .modal {
@@ -588,58 +577,39 @@ kbd {
 .modal.is-narrow {
   width: min(440px, 100%);
 }
-/* 重なりの上縁に、琥珀の線が左から引かれる（光は付けない） */
-.modal::before,
-.palette::before {
-  content: "";
-  position: absolute;
-  left: 16px;
-  right: 16px;
-  top: -1px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--accent);
-  pointer-events: none;
-  transform-origin: 0 50%;
-  animation: line-draw 460ms var(--ease-out) backwards;
-}
-@keyframes line-draw {
-  from {
-    transform: scaleX(0);
-    opacity: 0.4;
-  }
-}
 .modal-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sp-3);
-  padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4);
-  border-bottom: 1px solid var(--line);
+  gap: 12px;
+  padding: 12px 12px 12px 20px;
+  border-bottom: 1px solid var(--border);
 }
 .modal-head h2 {
   min-width: 0;
+  font-size: 16px;
   overflow-wrap: anywhere;
 }
 .modal-desc {
-  padding: var(--sp-3) var(--sp-4) 0;
-  color: var(--ink-2);
-  font-size: var(--fs-sm);
+  padding: 14px 20px 0;
+  color: var(--text-2);
+  font-size: 13.5px;
 }
 .modal-body {
-  padding: var(--sp-4);
+  padding: 18px 20px 20px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-4);
+  gap: 16px;
   min-height: 0;
   overscroll-behavior: contain;
+  font-size: 14px;
 }
 .modal-foot {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: var(--sp-2);
+  gap: 8px;
 }
 
 /* メニュー（外観・アカウント・選択肢・サーバー切替）の面 */
@@ -649,10 +619,10 @@ kbd {
   max-width: calc(100vw - 16px);
   overflow-y: auto;
   padding: 4px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-md);
-  background: var(--raised);
-  color: var(--ink);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r);
+  background: var(--surface);
+  color: var(--text);
   box-shadow: var(--shadow);
   animation: fade-in var(--dur-fast) linear backwards;
 }
@@ -668,18 +638,18 @@ kbd {
   justify-content: space-between;
   gap: 8px;
   padding: 6px 8px;
-  color: var(--muted);
-  font-size: var(--fs-xs);
+  color: var(--text-3);
+  font-size: 12px;
   overflow-wrap: anywhere;
 }
 .pop-label strong {
-  color: var(--ink);
-  font-size: var(--fs-sm);
+  color: var(--text);
+  font-size: 13px;
 }
 .pop-sep {
   height: 1px;
   margin: 4px 0;
-  background: var(--line);
+  background: var(--border);
 }
 .pop-item {
   position: relative;
@@ -687,15 +657,14 @@ kbd {
   align-items: center;
   gap: 10px;
   width: 100%;
-  min-height: 36px;
+  min-height: 34px;
   padding: 0 8px;
   border: 0;
-  border-radius: calc(var(--r-sm) - 1px);
+  border-radius: 7px;
   background: transparent;
-  color: var(--ink);
-  font-size: var(--fs-sm);
+  color: var(--text);
+  font-size: 13.5px;
   text-align: left;
-  text-decoration: none;
   cursor: pointer;
   outline: none;
   overflow-wrap: anywhere;
@@ -704,10 +673,10 @@ kbd {
 .pop-item:focus-visible,
 .pop-item[data-highlighted],
 .pop-item.is-active {
-  background: color-mix(in oklch, var(--ink) 8%, transparent);
+  background: var(--surface-3);
 }
 .pop-item > .ic {
-  color: var(--muted);
+  color: var(--text-3);
 }
 .pop-item .grow {
   flex: 1;
@@ -718,36 +687,36 @@ kbd {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--accent-ink);
+  color: var(--accent);
 }
 .pop-item[aria-checked="true"],
 .pop-item[data-state="checked"],
 .pop-item.is-current {
-  font-weight: 600;
+  font-weight: 650;
 }
 .pop-item[data-disabled],
 .pop-item:disabled {
-  color: var(--muted);
+  color: var(--text-3);
   pointer-events: none;
 }
 .pop-item.is-danger,
 .pop-item.is-danger > .ic {
-  color: var(--danger);
+  color: var(--bad);
 }
 .pop-item.is-danger[data-highlighted] {
-  background: var(--danger-soft);
+  background: var(--bad-soft);
 }
 .pop-scroll {
   display: grid;
   place-items: center;
   padding: 4px;
-  color: var(--muted);
+  color: var(--text-3);
 }
 
 .toast-area {
   position: fixed;
-  left: var(--sp-4);
-  bottom: var(--sp-4);
+  left: 16px;
+  bottom: 16px;
   z-index: var(--z-toast);
   display: flex;
   flex-direction: column;
@@ -759,30 +728,25 @@ kbd {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  padding: 10px 12px 10px 15px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-md);
-  background:
-    linear-gradient(var(--accent), var(--accent)) 0 0 / 3px 100% no-repeat,
-    var(--raised);
+  padding: 10px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r);
+  background: var(--surface);
   box-shadow: var(--shadow);
-  font-size: var(--fs-sm);
+  font-size: 13.5px;
   overflow-wrap: anywhere;
   pointer-events: auto;
   animation: rise-in 200ms var(--ease-out) backwards;
 }
 .toast .ic {
-  margin-top: 3px;
-  color: var(--ink-2);
+  margin-top: 4px;
+  color: var(--good);
 }
 .toast.is-danger {
-  border-color: var(--danger);
-  background:
-    linear-gradient(var(--danger), var(--danger)) 0 0 / 3px 100% no-repeat,
-    var(--raised);
+  border-color: color-mix(in srgb, var(--bad) 55%, var(--border));
 }
 .toast.is-danger .ic {
-  color: var(--danger);
+  color: var(--bad);
 }
 
 /* ============ 表 ============ */
@@ -792,29 +756,28 @@ kbd {
   position: relative;
   max-width: 100%;
   overflow-x: auto;
-  padding: 2px 18px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  padding: 8px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
   background: var(--surface);
-  box-shadow: var(--card-shadow);
 }
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--fs-sm);
+  font-size: 13.5px;
 }
 th {
   padding: 8px 12px 8px 0;
-  border-bottom: 1px solid var(--line);
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  font-weight: 500;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-3);
+  font-size: 11.5px;
+  font-weight: 650;
   text-align: left;
   white-space: nowrap;
 }
 td {
   padding: 10px 12px 10px 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
   vertical-align: middle;
 }
 th:last-child,
@@ -835,13 +798,13 @@ th.num {
   min-width: 0;
 }
 .cell-title {
-  font-weight: 500;
-  color: var(--ink);
+  font-weight: 650;
+  color: var(--text);
   overflow-wrap: anywhere;
 }
 .cell-sub {
-  color: var(--muted);
-  font-size: var(--fs-xs);
+  color: var(--text-3);
+  font-size: 12.5px;
   overflow-wrap: anywhere;
 }
 .cell-actions {
@@ -857,16 +820,16 @@ th.num {
   width: auto;
 }
 td .seg button {
-  min-height: 28px;
+  min-height: 26px;
   min-width: 0;
   padding: 0 9px;
-  font-size: var(--fs-xs);
+  font-size: 12px;
 }
 .toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-2) var(--sp-3);
+  gap: 8px 10px;
 }
 .toolbar .grow {
   flex: 1 1 0;
@@ -878,9 +841,9 @@ td .seg button {
   gap: 6px;
 }
 .note {
-  max-width: 72ch;
-  color: var(--muted);
-  font-size: var(--fs-xs);
+  max-width: 74ch;
+  color: var(--text-3);
+  font-size: 12.5px;
   line-height: 1.7;
 }
 
@@ -909,10 +872,10 @@ td .seg button {
     flex: 1 1 0;
   }
   .overlay {
-    padding: var(--sp-3);
+    padding: 12px;
   }
   .overlay.is-top {
-    padding-top: var(--sp-3);
+    padding-top: 12px;
   }
   .modal {
     max-height: calc(100dvh - 24px);
@@ -921,16 +884,16 @@ td .seg button {
     flex: 1;
   }
   .toast-area {
-    left: var(--sp-3);
-    right: var(--sp-3);
-    bottom: var(--sp-3);
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
     width: auto;
   }
   /* 面は画面の端まで広げる（中身の幅を広い画面と同じに保つ） */
   .main .table-wrap {
     max-width: none;
-    margin-inline: calc(var(--pad) * -1);
-    padding-inline: var(--pad);
+    margin-inline: calc(var(--gutter) * -1);
+    padding-inline: var(--gutter);
     border-left: 0;
     border-right: 0;
     border-radius: 0;
@@ -950,10 +913,10 @@ td .seg button {
   .stack tr {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 6px var(--sp-3);
+    gap: 6px 12px;
     align-items: center;
-    padding: var(--sp-3) 0;
-    border-bottom: 1px solid var(--line);
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border);
   }
   .stack tbody tr:last-child {
     border-bottom-color: transparent;
@@ -970,9 +933,10 @@ td .seg button {
   .stack td[data-label]::before {
     content: attr(data-label);
     display: block;
-    color: var(--muted);
-    font-family: var(--font-ui);
-    font-size: 11px;
+    color: var(--text-3);
+    font-family: var(--font);
+    font-size: 11.5px;
+    font-weight: 650;
   }
   .stack td.num {
     text-align: left;
@@ -984,6 +948,6 @@ td .seg button {
 @media (max-width: 420px) {
   .seg button {
     padding: 0 8px;
-    min-width: 44px;
+    min-width: 40px;
   }
 }

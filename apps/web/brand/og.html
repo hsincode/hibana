@@ -1,14 +1,15 @@
 <!doctype html>
 <!-- OGP 画像（1200×630）の元。render.ts が Chromium で開いて public/og.png に書き出す。
-     配色は src/styles/tokens.css の墨（ダーク）と琥珀。色のグラデーションは使わない（#142） -->
+     配色は src/styles/tokens.css のダーク（#202）。色のグラデーションは使わない -->
 <html lang="ja">
   <head>
     <meta charset="utf-8" />
     <style>
       @font-face {
-        font-family: "Outfit";
-        font-weight: 300 600;
-        src: url("../src/fonts/outfit-latin-wght.woff2") format("woff2");
+        font-family: "Inter Variable";
+        font-weight: 100 900;
+        src: url("../src/fonts/inter-latin-wght.woff2")
+          format("woff2-variations");
       }
       html,
       body {
@@ -16,105 +17,124 @@
         width: 1200px;
         height: 630px;
         overflow: hidden;
-        background: #100f0c;
-        color: #f3f0e8;
-        font-family: "Outfit", "Noto Sans CJK JP", "Noto Sans JP", sans-serif;
+        background: #0c0e13;
+        color: #eceef3;
+        font-family:
+          "Inter Variable", "Noto Sans CJK JP", "Noto Sans JP", "IPAPGothic",
+          sans-serif;
       }
       .card {
         position: absolute;
         left: 96px;
-        top: 150px;
+        top: 132px;
         display: grid;
-        gap: 28px;
+        gap: 22px;
       }
       .mark {
         width: 104px;
         height: 104px;
         border-radius: 24px;
-        background: #f3f0e8;
+        background: #86b0ff;
         display: grid;
         place-items: center;
+      }
+      .eyebrow {
+        margin: 14px 0 -8px;
+        font-size: 22px;
+        font-weight: 650;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: #86b0ff;
       }
       h1 {
         margin: 0;
         font-size: 112px;
-        font-weight: 300;
-        letter-spacing: -0.02em;
+        font-weight: 750;
+        letter-spacing: -0.03em;
         line-height: 1;
       }
-      p {
+      p.desc {
         margin: 0;
         font-size: 32px;
-        color: #aba498;
+        color: #aab1c2;
       }
-      svg.dial {
+      /* 右の図: サーバーの一覧の「モデル別」の行を、名前なしで写したもの */
+      .board {
         position: absolute;
-        left: 660px;
-        top: -45px;
-        width: 720px;
-        height: 720px;
+        left: 716px;
+        top: 121px;
+        width: 560px;
+        display: grid;
+        gap: 12px;
       }
-      .ring {
-        fill: none;
-        stroke: #56524b;
-        stroke-width: 0.18;
+      .row {
+        display: grid;
+        grid-template-columns: 132px 1fr;
+        height: 88px;
+        overflow: hidden;
+        border: 1px solid #232937;
+        border-radius: 14px;
+        background: #13161d;
       }
-      .ticks {
-        fill: none;
-        stroke: #aba498;
-        stroke-width: 0.18;
-        opacity: 0.7;
+      .tiles {
+        display: flex;
+        gap: 10px;
+        padding: 14px;
       }
-      .ray {
-        stroke: #d0cabf;
-        stroke-width: 0.24;
-        stroke-linecap: round;
+      .tile {
+        width: 150px;
+        border: 1px solid #232937;
+        border-radius: 10px;
+        background: #191d26;
       }
     </style>
   </head>
   <body>
-    <svg class="dial" viewBox="0 0 100 100" aria-hidden="true">
-      <circle class="ring" cx="50" cy="50" r="48" />
-      <circle class="ring" cx="50" cy="50" r="34" />
-      <circle class="ring" cx="50" cy="50" r="21" />
-      <path class="ticks" id="ticks" />
-      <circle id="pip" r="0.8" fill="#f0a63c" />
-      <g id="rays"></g>
-      <path
-        transform="translate(50 50) scale(0.8) translate(-16 -16.9)"
-        d="M16 6.5l2.9 7.5 7.5 2.9-7.5 2.9L16 27.3l-2.9-7.5L5.6 16.9l7.5-2.9L16 6.5z"
-        fill="#f0a63c"
-      />
-    </svg>
+    <div class="board" aria-hidden="true">
+      <div class="row">
+        <div style="background: #ff7d55"></div>
+        <div class="tiles">
+          <div class="tile"></div>
+          <div class="tile"></div>
+          <div class="tile"></div>
+        </div>
+      </div>
+      <div class="row">
+        <div style="background: #55aefc"></div>
+        <div class="tiles">
+          <div class="tile"></div>
+          <div class="tile"></div>
+        </div>
+      </div>
+      <div class="row">
+        <div style="background: #f6d860"></div>
+        <div class="tiles"><div class="tile"></div></div>
+      </div>
+      <div class="row">
+        <div style="background: #54d6a4"></div>
+        <div class="tiles">
+          <div class="tile"></div>
+          <div class="tile"></div>
+        </div>
+      </div>
+    </div>
     <div class="card">
       <div class="mark">
-        <svg width="56" height="56" viewBox="5 5.9 22 22" aria-hidden="true">
-          <path
-            d="M16 6.5l2.9 7.5 7.5 2.9-7.5 2.9L16 27.3l-2.9-7.5L5.6 16.9l7.5-2.9L16 6.5z"
-            fill="#100f0c"
-          />
+        <svg width="64" height="64" viewBox="0 0 24 24" aria-hidden="true">
+          <g fill="#0b1220">
+            <path
+              d="M12 1.5l2.2 8.3 8.3 2.2-8.3 2.2-2.2 8.3-2.2-8.3L1.5 12l8.3-2.2L12 1.5Z"
+            />
+            <path
+              opacity=".55"
+              d="M19 2.5l.8 2.7 2.7.8-2.7.8-.8 2.7-.8-2.7-2.7-.8 2.7-.8.8-2.7Z"
+            />
+          </g>
         </svg>
       </div>
+      <div class="eyebrow">Discord workspace</div>
       <h1>Hibana</h1>
-      <p>Discord ボットの設定ダッシュボード</p>
+      <p class="desc">Discord ボットの設定ダッシュボード</p>
     </div>
-    <script>
-      // ログイン画面の図版（src/Login.tsx）と同じ並べ方
-      const at = (r, deg) => {
-        const a = (deg * Math.PI) / 180;
-        return [50 + Math.cos(a) * r, 50 + Math.sin(a) * r];
-      };
-      let d = "";
-      for (let i = 0; i < 72; i++)
-        d += `M${at(40, i * 5)}L${at(i % 6 ? 41.6 : 43.6, i * 5)}`;
-      document.getElementById("ticks").setAttribute("d", d);
-      const [px, py] = at(34, -40);
-      document.getElementById("pip").setAttribute("cx", px);
-      document.getElementById("pip").setAttribute("cy", py);
-      let rays = "";
-      for (let i = 0; i < 12; i++)
-        rays += `<path class="ray" d="M${at(11, i * 30)}L${at(17.5, i * 30)}"/>`;
-      document.getElementById("rays").innerHTML = rays;
-    </script>
   </body>
 </html>

@@ -1,36 +1,35 @@
 # 同梱フォント
 
-欧文と数字に使う書体（Outfit）を、外部への通信なしで配るために同梱している（判断記録: #61）。日本語は端末の書体で表示する。
+欧文と数字に使う書体（Inter）を、外部への通信なしで配るために同梱している。#202 の参照元（別サイトのデザインシステム。リポジトリは非公開）と同じ書体で、同じ配布ファイルを使う（判断記録: #202）。日本語は端末の書体で表示する。
 
-等幅の Red Hat Mono も #61 から同梱していたが、英字をすべて Outfit にしたので外した（判断記録: #142）。
+ID・コード・値などの等幅は、端末の等幅の書体で表示する（同梱しない）。#61 の Red Hat Mono と、#142 の Outfit は外した。
 
-| ファイル                  | 書体           | ウェイト | 大きさ        | SHA-256                                                            |
-| ------------------------- | -------------- | -------- | ------------- | ------------------------------------------------------------------ |
-| `outfit-latin-wght.woff2` | Outfit（可変） | 300〜600 | 28,532 バイト | `73e8f95ff8b51b481d549854d8220bd96e3fef828cf0a91b46cdbcef914b49ad` |
+| ファイル                 | 書体          | ウェイト | 大きさ        | SHA-256                                                            |
+| ------------------------ | ------------- | -------- | ------------- | ------------------------------------------------------------------ |
+| `inter-latin-wght.woff2` | Inter（可変） | 100〜900 | 48,256 バイト | `3100e775e8616cd2611beecfa23a4263d7037586789b43f035236a2e6fbd4c62` |
 
 ## 出所
 
-[google/fonts](https://github.com/google/fonts) のコミット `bd8f81ddb5c74d5c8897b36ad88b440266245103`（2026-10-10 に取得）。
+npm のパッケージ [`@fontsource-variable/inter`](https://www.npmjs.com/package/@fontsource-variable/inter) 5.3.0 の `files/inter-latin-wght-normal.woff2`（2026-12-10 に取得）。バイト列は変えていない。ファイル名だけを変えた。
 
-| 元ファイル                    | SHA-256                                                            | 上流のリポジトリ                         |
-| ----------------------------- | ------------------------------------------------------------------ | ---------------------------------------- |
-| `ofl/outfit/Outfit[wght].ttf` | `fc7287273e66929776e2ba54f144fe699080bec29f61bf649d70d871468aeade` | https://github.com/Outfitio/Outfit-Fonts |
+| 元ファイル                            | SHA-256                                                            | 上流のリポジトリ              |
+| ------------------------------------- | ------------------------------------------------------------------ | ----------------------------- |
+| `fontsource-variable-inter-5.3.0.tgz` | `d26710dd38e7217484a1d47ee76c024977ec550548876f26d06ed1844af09a14` | https://github.com/rsms/inter |
+
+パッケージは依存に足していない（`bun.lock` を変えないため。#142 の制約）。`npm pack @fontsource-variable/inter@5.3.0` で取得した tarball から、ファイルを取り出して置いた。
 
 ## ライセンス
 
-SIL Open Font License 1.1。全文は `OFL-Outfit.txt`（元ファイルと同じディレクトリの `OFL.txt` をそのまま置いたもの）。著作権表示に Reserved Font Name の指定は無い。
+SIL Open Font License 1.1。全文は `OFL-Inter.txt`（パッケージの `LICENSE` をそのまま置いたもの）。著作権表示に Reserved Font Name の指定は無い。
 
-配る WOFF2 には、元ファイルの name テーブルの項目（著作権表示、ライセンスの説明、ライセンスの URL を含む）を残してある。文字とウェイトを絞ったので、OFL の上では「Modified Version」にあたる。
+配る WOFF2 は、fontsource が元の書体から文字（「latin」の範囲）を絞ったもので、OFL の上では「Modified Version」にあたる。
 
-## 生成方法
+## 文字の範囲
 
-元ファイルから、使うウェイトの範囲と文字（Google Fonts の「latin」と同じ範囲）だけを残して WOFF2 にした。fonttools 4.66.1 と brotli 1.2.0 で、同じコマンドを 2 回実行して同じバイト列になることを確かめた。
+`styles/tokens.css` の `@font-face` の `unicode-range` は、パッケージの `wght.css` が同じファイルに付けている範囲と同じ。
 
-```sh
-U="U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD"
-
-python -m fontTools.varLib.instancer "Outfit[wght].ttf" wght=300:600 --no-recalc-timestamp -o outfit.ttf
-python -m fontTools.subset outfit.ttf --unicodes="$U" --name-IDs='*' --flavor=woff2 --no-recalc-timestamp --output-file=outfit-latin-wght.woff2
+```
+U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD
 ```
 
-範囲に無い文字（日本語、矢印の一部、⌘ など）は、`styles/tokens.css` の `--font-ui` に並べた端末の書体で表示される。
+範囲に無い文字（日本語、矢印の一部、⌘ など）は、`styles/tokens.css` の `--font` に並べた端末の書体で表示される。

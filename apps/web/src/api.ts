@@ -4,6 +4,7 @@ import type {
   MultiAgentRoles,
   SubagentModel,
   SubagentEffort,
+  SubagentMode,
   ServiceTier,
 } from "@hibana/shared/settings";
 const API =
@@ -88,6 +89,13 @@ export type GuildSummary = {
   provider?: string | null;
   /** このサーバーの設定を変えられるか（#166）。旧 API は返さない。 */
   can_manage?: boolean;
+  /**
+   * 保存した effort・サブエージェントのモード・Jev 判定（#202）。一覧のタイルが、
+   * モデルと合わせて「実際の動作」と同じ決め方で読む。旧 API は返さないので、無ければ出さない。
+   */
+  effort?: string | null;
+  subagent_mode?: SubagentMode;
+  jev_enabled?: boolean | null;
 };
 
 export type Artifact = {

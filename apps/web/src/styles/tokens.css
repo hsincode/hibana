@@ -1,18 +1,17 @@
-/* Hibana ダッシュボードの見た目（判断記録: #142。構成は #61 のまま）。
-   構成は「Arc」: 上部バー 52px + サイドバー 248px + 本文（設定は最大 880px、表は最大 1120px）。
-   見た目は「火花」: 墨（ダーク）と生成り（ライト）の無地の面に、琥珀 1 色。色のグラデーションは使わない。
-   模様は同心円・目盛り・放射線と、ロゴの 4 点の星（ログインの図版と、ページ見出しの右の小さな図）。
-   動きは「標準」: 場面の変化を説明する動きが 1 回再生されて終わる。
-   例外はログイン画面の目盛りの輪だけで、2 分で 1 周回り続ける（#142）。 */
+/* Hibana ダッシュボードの見た目「Stella」（判断記録: #202）。
+   参照元（別サイトのデザインシステム。リポジトリは非公開、#202）と同じデザインシステム:
+   同じ色・書体・角丸・ヘッダーの高さと、同じ部品（カード・ボタン・チップ・タグ・seg・検索欄・メーター）。
+   構成は、貼り付くヘッダー（56px。ナビを含む）と本文（最大 1240px）。サイドバーは無い。
+   ダークが既定で、ライトは外観メニューで選ぶか、OS がライトのときに使う。
+   動きは、場面の変化を説明する動きが 1 回再生されて終わる。繰り返す動きは読み込み中の印だけ。 */
 
-/* 欧文と数字の書体。出所とライセンスは ../fonts/README.md。日本語は端末の書体で表示する。
-   等幅の書体は使わない（#142）。数字は body の tabular-nums で桁を揃える。 */
+/* 欧文と数字の書体。出所とライセンスは ../fonts/README.md。日本語は端末の書体で表示する。 */
 @font-face {
-  font-family: "Outfit";
+  font-family: "Inter Variable";
   font-style: normal;
-  font-weight: 300 600;
+  font-weight: 100 900;
   font-display: swap;
-  src: url("../fonts/outfit-latin-wght.woff2") format("woff2");
+  src: url("../fonts/inter-latin-wght.woff2") format("woff2-variations");
   unicode-range:
     U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
     U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
@@ -20,140 +19,113 @@
 }
 
 :root {
-  --font-ui:
-    "Outfit", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans CJK JP",
-    "Noto Sans JP", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
-  --fs-xs: 12px;
-  --fs-sm: 13px;
-  --fs-md: 14px;
-  --fs-lg: 16px;
-  --fs-xl: 20px;
-  --fs-2xl: 28px;
-  --sp-1: 4px;
-  --sp-2: 8px;
-  --sp-3: 12px;
-  --sp-4: 16px;
-  --sp-5: 24px;
-  --sp-6: 32px;
-  --sp-7: 48px;
-  --r-sm: 9px;
-  --r-md: 14px;
-  --r-lg: 18px;
-  --topbar-h: 52px;
-  --side-w: 248px;
+  --font:
+    "Inter Variable", "Hiragino Sans", "Hiragino Kaku Gothic ProN",
+    "Noto Sans JP", "Noto Sans CJK JP", "BIZ UDPGothic", "Yu Gothic UI", Meiryo,
+    system-ui, sans-serif;
+  /* ID・コード・値。端末の等幅の書体で、同梱しない */
+  --mono:
+    ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Mono", Menlo, Consolas,
+    monospace;
+
+  --wrap: 1240px;
+  --gutter: clamp(16px, 4vw, 32px);
+  --header-h: 56px;
+  --r-sm: 6px;
+  --r: 10px;
+  --r-lg: 14px;
+  /* 設定だけのページの本文の幅。見出しとタブ帯は --wrap いっぱいに置く */
+  --measure: 860px;
+
   --dur-fast: 120ms;
   --dur-base: 240ms;
   --ease-out: cubic-bezier(0.2, 0.75, 0.2, 1);
   /* メニューはダイアログの中からも開くので、重なりより上に置く */
   --z-top: 40;
-  --z-drawer: 50;
   --z-overlay: 60;
   --z-pop: 70;
   --z-toast: 90;
 
-  /* 生成り（ライト） */
-  color-scheme: light;
-  --bg: oklch(0.968 0.006 85);
-  --surface: oklch(0.995 0.003 85);
-  --surface-2: oklch(0.952 0.009 82);
-  --raised: oklch(1 0 0);
-  --field: oklch(1 0 0);
-  --well: oklch(0.958 0.008 82);
-  --line: oklch(0.9 0.012 82);
-  --line-strong: oklch(0.76 0.018 80);
-  --ink: oklch(0.215 0.012 75);
-  --ink-2: oklch(0.38 0.016 75);
-  --muted: oklch(0.475 0.02 78);
-  --fill: oklch(0.215 0.012 75);
-  --on-fill: oklch(0.985 0.004 85);
-  --hatch: oklch(0.215 0.012 75 / 0.065);
-  --wash: oklch(0.3 0.02 75 / 0.05);
-  --ok: oklch(0.43 0.1 165);
-  /* 注意は琥珀より黄色寄りにし、印には ▲ も添える（色だけで琥珀と区別しない） */
-  --warn: oklch(0.5 0.1 100);
-  --danger: oklch(0.5 0.19 22);
-  --danger-deep: oklch(0.4 0.17 24);
-  --danger-soft: oklch(0.5 0.19 22 / 0.075);
-  --scrim: oklch(0.3 0.02 75 / 0.34);
-  --shadow:
-    0 24px 64px oklch(0.3 0.03 70 / 0.2), 0 2px 8px oklch(0.3 0.03 70 / 0.1);
-  --card-shadow: 0 1px 2px oklch(0.3 0.03 70 / 0.05);
-  --btn-shadow: 0 1px 2px oklch(0.3 0.03 70 / 0.16);
-  /* 琥珀: 選んでいるもの・現在地・フォーカス・保存の火花にだけ使う。
-     --accent は印と線（地に対して 3 以上）、--accent-ink は文字（4.5 以上）に使う */
-  --accent: oklch(0.63 0.14 65);
-  --accent-ink: oklch(0.52 0.12 62);
-  --accent-soft: oklch(0.63 0.14 65 / 0.1);
-  --on-accent: oklch(1 0 0);
-  --focus: oklch(0.55 0.13 62);
+  /* プロバイダーの系統の色（参照元の色のうち 4 色と、灰）。
+     ラベルの地色に使い、文字は暗いインク。色だけでは区別させず、名前を必ず添える（#202） */
+  --tone-a: #ff7d55;
+  --tone-b: #55aefc;
+  --tone-c: #f6d860;
+  --tone-d: #54d6a4;
+  --tone-n: #8a92a4;
+  --tone-ink: #10131a;
+
+  /* ダーク（既定）。--text-3 だけは参照元（#767e92）より明るい:
+     面の上でコントラスト比 4.5 に届かないため（#202） */
+  color-scheme: dark;
+  --bg: #0c0e13;
+  --surface: #13161d;
+  --surface-2: #191d26;
+  --surface-3: #222734;
+  --border: #232937;
+  --border-strong: #323a4d;
+  --text: #eceef3;
+  --text-2: #aab1c2;
+  --text-3: #8891a5;
+  --accent: #86b0ff;
+  --accent-ink: #0b1220;
+  --accent-soft: rgb(134 176 255 / 0.13);
+  --good: #5fd39a;
+  --warn: #f2b838;
+  --bad: #ff7b8a;
+  --bad-soft: rgb(255 123 138 / 0.12);
+  --hatch: rgb(236 238 243 / 0.06);
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.28);
+  --scrim: rgb(4 6 10 / 0.62);
 }
 
-/* 墨（ダーク）。下の 2 つのブロックは同じ内容に保つ:
-   1 つ目は外観メニューで「ダーク」を選んだとき、2 つ目は「システム」で OS がダークのとき。 */
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --bg: oklch(0.168 0.006 80);
-  --surface: oklch(0.205 0.008 80);
-  --surface-2: oklch(0.245 0.009 78);
-  --raised: oklch(0.228 0.009 78);
-  --field: oklch(0.148 0.005 80);
-  --well: oklch(0.158 0.005 80);
-  --line: oklch(0.3 0.01 80);
-  --line-strong: oklch(0.44 0.012 80);
-  --ink: oklch(0.955 0.011 85);
-  --ink-2: oklch(0.84 0.016 82);
-  --muted: oklch(0.72 0.018 80);
-  --fill: oklch(0.955 0.011 85);
-  --on-fill: oklch(0.19 0.008 80);
-  --hatch: oklch(0.955 0.011 85 / 0.075);
-  --wash: oklch(0.955 0.011 85 / 0.06);
-  --ok: oklch(0.86 0.11 165);
-  --warn: oklch(0.89 0.13 102);
-  --danger: oklch(0.74 0.17 24);
-  --danger-deep: oklch(0.5 0.17 24);
-  --danger-soft: oklch(0.74 0.17 24 / 0.13);
-  --scrim: oklch(0.09 0.01 80 / 0.7);
-  --shadow: 0 28px 72px oklch(0 0 0 / 0.66), 0 2px 10px oklch(0 0 0 / 0.45);
-  --card-shadow: inset 0 1px 0 oklch(1 0 0 / 0.04);
-  --btn-shadow: 0 1px 2px oklch(0 0 0 / 0.45);
-  --accent: oklch(0.78 0.145 72);
-  --accent-ink: oklch(0.78 0.145 72);
-  --accent-soft: oklch(0.78 0.145 72 / 0.1);
-  --on-accent: oklch(0.19 0.03 72);
-  --focus: oklch(0.78 0.145 72);
+/* ライト。下の 2 つのブロックは同じ内容に保つ:
+   1 つ目は外観メニューで「ライト」を選んだとき、2 つ目は「システム」で OS がライトのとき。
+   --text-3・--good・--bad は参照元（#7c8496・#14885a・#d43a50）より暗い（同じ理由） */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f5f6f9;
+  --surface: #ffffff;
+  --surface-2: #f1f3f7;
+  --surface-3: #e5e8ef;
+  --border: #e2e6ee;
+  --border-strong: #cbd2df;
+  --text: #171a22;
+  --text-2: #4d5567;
+  --text-3: #5c6577;
+  --accent: #2c5fd6;
+  --accent-ink: #ffffff;
+  --accent-soft: rgb(44 95 214 / 0.09);
+  --good: #0f7a50;
+  --warn: #8a6100;
+  --bad: #c42f45;
+  --bad-soft: rgb(196 47 69 / 0.08);
+  --hatch: rgb(23 26 34 / 0.055);
+  --shadow: 0 1px 2px rgb(20 30 60 / 0.06), 0 8px 24px rgb(20 30 60 / 0.08);
+  --scrim: rgb(20 24 34 / 0.42);
 }
-@media (prefers-color-scheme: dark) {
+@media (prefers-color-scheme: light) {
   :root:not([data-theme="light"]):not([data-theme="dark"]) {
-    color-scheme: dark;
-    --bg: oklch(0.168 0.006 80);
-    --surface: oklch(0.205 0.008 80);
-    --surface-2: oklch(0.245 0.009 78);
-    --raised: oklch(0.228 0.009 78);
-    --field: oklch(0.148 0.005 80);
-    --well: oklch(0.158 0.005 80);
-    --line: oklch(0.3 0.01 80);
-    --line-strong: oklch(0.44 0.012 80);
-    --ink: oklch(0.955 0.011 85);
-    --ink-2: oklch(0.84 0.016 82);
-    --muted: oklch(0.72 0.018 80);
-    --fill: oklch(0.955 0.011 85);
-    --on-fill: oklch(0.19 0.008 80);
-    --hatch: oklch(0.955 0.011 85 / 0.075);
-    --wash: oklch(0.955 0.011 85 / 0.06);
-    --ok: oklch(0.86 0.11 165);
-    --warn: oklch(0.89 0.13 102);
-    --danger: oklch(0.74 0.17 24);
-    --danger-deep: oklch(0.5 0.17 24);
-    --danger-soft: oklch(0.74 0.17 24 / 0.13);
-    --scrim: oklch(0.09 0.01 80 / 0.7);
-    --shadow: 0 28px 72px oklch(0 0 0 / 0.66), 0 2px 10px oklch(0 0 0 / 0.45);
-    --card-shadow: inset 0 1px 0 oklch(1 0 0 / 0.04);
-    --btn-shadow: 0 1px 2px oklch(0 0 0 / 0.45);
-    --accent: oklch(0.78 0.145 72);
-    --accent-ink: oklch(0.78 0.145 72);
-    --accent-soft: oklch(0.78 0.145 72 / 0.1);
-    --on-accent: oklch(0.19 0.03 72);
-    --focus: oklch(0.78 0.145 72);
+    color-scheme: light;
+    --bg: #f5f6f9;
+    --surface: #ffffff;
+    --surface-2: #f1f3f7;
+    --surface-3: #e5e8ef;
+    --border: #e2e6ee;
+    --border-strong: #cbd2df;
+    --text: #171a22;
+    --text-2: #4d5567;
+    --text-3: #5c6577;
+    --accent: #2c5fd6;
+    --accent-ink: #ffffff;
+    --accent-soft: rgb(44 95 214 / 0.09);
+    --good: #0f7a50;
+    --warn: #8a6100;
+    --bad: #c42f45;
+    --bad-soft: rgb(196 47 69 / 0.08);
+    --hatch: rgb(23 26 34 / 0.055);
+    --shadow: 0 1px 2px rgb(20 30 60 / 0.06), 0 8px 24px rgb(20 30 60 / 0.08);
+    --scrim: rgb(20 24 34 / 0.42);
   }
 }
 
@@ -165,23 +137,31 @@
 }
 html {
   -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* 節への直リンクが、貼り付くヘッダーの下に隠れないようにする */
+  scroll-padding-top: calc(var(--header-h) + 16px);
 }
 body {
   margin: 0;
-  min-height: 100vh;
+  min-height: 100dvh;
   background: var(--bg);
-  color: var(--ink);
-  font: 400 var(--fs-md)/1.6 var(--font-ui);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.7;
+  font-feature-settings:
+    "cv11",
+    "ss03",
+    "palt" 0;
   font-variant-numeric: tabular-nums;
-  /* 合字は切る。URL や ID は 1 字ずつ読めるほうがよい */
-  font-variant-ligatures: none;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 #root {
-  min-height: 100vh;
+  min-height: 100dvh;
 }
 ::selection {
-  background: color-mix(in oklch, var(--accent) 32%, transparent);
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
 h1,
@@ -200,25 +180,28 @@ ul,
 ol {
   list-style: none;
 }
+h1,
+h2,
+h3 {
+  line-height: 1.35;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
 h1 {
-  font-size: 32px;
-  font-weight: 300;
-  line-height: 1.2;
-  letter-spacing: -0.012em;
+  font-size: clamp(26px, 3.4vw, 34px);
+  letter-spacing: -0.02em;
   text-wrap: balance;
 }
 h2 {
-  font-size: 17px;
-  font-weight: 500;
-  line-height: 1.4;
+  font-size: 19px;
 }
 h3 {
-  font-size: var(--fs-md);
-  font-weight: 500;
-  line-height: 1.4;
+  font-size: 14px;
+  font-weight: 650;
 }
 a {
   color: inherit;
+  text-decoration: none;
 }
 button,
 input,
@@ -239,18 +222,20 @@ button:disabled,
 }
 /* 角の丸みは部品の指定に任せる（ここで付け直すと、丸い部品がフォーカス中だけ角張る） */
 :focus-visible {
-  outline: 2px solid var(--focus);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 [hidden] {
   display: none !important;
 }
-/* ID・URL・コード。書体は本文と同じ Outfit で、字間だけ詰めない（#142） */
+/* ID・URL・コード・値 */
 .mono {
+  font-family: var(--mono);
+  font-size: 0.93em;
   letter-spacing: 0;
 }
 .muted {
-  color: var(--muted);
+  color: var(--text-3);
 }
 .ic {
   flex: none;
@@ -264,28 +249,30 @@ button:disabled,
   white-space: nowrap;
 }
 .eyebrow {
-  font-size: 11.5px;
-  font-weight: 500;
-  line-height: 1.4;
-  color: var(--muted);
-  letter-spacing: 0.08em;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.5;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
 }
 .skip-link {
   position: absolute;
-  left: 8px;
+  left: 12px;
   top: -64px;
   z-index: 100;
-  padding: 8px 12px;
+  padding: 8px 14px;
   border-radius: var(--r-sm);
-  background: var(--fill);
-  color: var(--on-fill);
-  font-size: var(--fs-sm);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 14px;
+  font-weight: 600;
 }
 .skip-link:focus {
-  top: 8px;
+  top: 10px;
 }
 .center-full {
-  min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   place-items: center;
 }
@@ -304,8 +291,7 @@ button:disabled,
 }
 
 /* OS の「動きを減らす」: 移動・拡大・回転をしない。色の変化だけを短く残す。
-   火花が散る・線が引かれるといった動きは再生されず、保存の結果は行の印と上部バーの文字で伝わる。
-   ログイン画面の目盛りの輪も、回り続けずに止まる。 */
+   保存の印の輪も広がらず、保存の結果は行の印とヘッダーの文字で伝わる。 */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -314,11 +300,5 @@ button:disabled,
     animation-iteration-count: 1 !important;
     transition-duration: 80ms !important;
     scroll-behavior: auto !important;
-  }
-}
-
-@media (max-width: 760px) {
-  h1 {
-    font-size: 26px;
   }
 }

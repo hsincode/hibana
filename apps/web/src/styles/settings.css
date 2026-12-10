@@ -1,18 +1,16 @@
-/* 設定の面: 節・設定行・「実際の動作」・モデル・サブエージェント・トリガー・スキル。 */
+/* 設定の面: 節・設定行・「実際の動作」・モデル・サブエージェント・トリガー・スキル・定時アクション。 */
 
 /* ============ 節と設定行 ============ */
-/* 節への直リンク（#mcp など）で、見出しが上部バーの下に隠れないようにする */
 .sec {
   position: relative;
   display: flex;
   flex-direction: column;
-  scroll-margin-top: calc(var(--topbar-h) + var(--sp-4));
 }
 .sec-head {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding-bottom: var(--sp-3);
+  padding-bottom: 14px;
 }
 .sec-title {
   display: flex;
@@ -21,47 +19,47 @@
   gap: 8px;
 }
 .sec-desc {
-  max-width: 68ch;
-  color: var(--ink-2);
-  font-size: var(--fs-sm);
+  max-width: 74ch;
+  color: var(--text-2);
+  font-size: 14px;
 }
 .sec > .toolbar {
-  padding-bottom: var(--sp-3);
+  padding-bottom: 12px;
 }
 .sec > .alert {
-  margin-bottom: var(--sp-3);
+  margin-bottom: 12px;
 }
 .sec > .muted {
-  padding: var(--sp-3) 0;
+  padding: 12px 0;
+  font-size: 14px;
 }
 .sec-foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sp-3);
-  padding-top: var(--sp-3);
-  color: var(--muted);
-  font-size: var(--fs-sm);
+  gap: 12px;
+  padding-top: 12px;
+  color: var(--text-3);
+  font-size: 13px;
 }
-/* 設定行のまとまりは 1 枚の面で包む。左に名前と説明、右に部品、右端に保存の印 */
+/* 設定行のまとまりは 1 枚のカードで包む。左に名前と説明、右に部品、右端に保存の印 */
 .rows {
   position: relative;
   display: flex;
   flex-direction: column;
-  padding: 0 20px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  padding: 2px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
   background: var(--surface);
-  box-shadow: var(--card-shadow);
 }
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(240px, 360px) 20px;
-  gap: var(--sp-2) var(--sp-5);
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 340px) 20px;
+  gap: 8px 24px;
   align-items: start;
-  padding: var(--sp-4) 0;
-  border-top: 1px solid var(--line);
+  padding: 16px 0;
+  border-top: 1px solid var(--border);
 }
 .rows > :first-child {
   border-top: 0;
@@ -79,17 +77,17 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 .row-name {
-  font-size: var(--fs-md);
-  font-weight: 500;
-  color: var(--ink);
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--text);
   line-height: 1.5;
 }
 .row-name.mono {
-  font-size: var(--fs-sm);
-  font-weight: 400;
+  font-size: 13px;
+  font-weight: 600;
 }
 .row-name-line {
   display: flex;
@@ -98,10 +96,10 @@
   gap: 8px;
 }
 .row-hint {
-  max-width: 60ch;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-  line-height: 1.6;
+  max-width: 62ch;
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 1.65;
 }
 .row-control {
   min-width: 0;
@@ -121,8 +119,8 @@
   place-items: center;
   flex: none;
   width: 20px;
-  height: 34px;
-  color: var(--muted);
+  height: 36px;
+  color: var(--text-3);
 }
 .row-mark .m {
   display: grid;
@@ -135,12 +133,12 @@
   border: 1px solid var(--accent);
   border-radius: 50%;
 }
-/* 保存できた印: 琥珀のチェックのまわりに火花が 1 回散る（.spark、controls.css） */
+/* 保存できた印: チェックのまわりに輪が 1 回広がる（.spark、controls.css） */
 .row-mark .m.is-saved {
-  color: var(--accent-ink);
+  color: var(--good);
 }
 .row-mark .m.is-failed {
-  color: var(--danger);
+  color: var(--bad);
 }
 /* コマンドパレットから設定項目へ飛んだときの目印 */
 .row.is-target {
@@ -152,47 +150,45 @@
 .tag-over {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  min-height: 20px;
+  padding: 0 7px;
+  border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  border-radius: 5px;
   font-size: 11px;
-  color: var(--ink);
-  font-weight: 500;
+  font-weight: 600;
+  color: var(--accent);
   white-space: nowrap;
 }
-.tag-over::before {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent);
-}
 
-/* 値を変えた部品を包む。保存の合図は行の右端の印から散る火花が担い、部品そのものは光らせない
-   （#142）。サブエージェントのモードだけは、選んだカードの縁と色づけが短く現れる（下の .mode） */
+/* 値を変えた部品を包む。保存の合図は行の右端の印が担い、部品そのものは光らせない。
+   サブエージェントのモードだけは、選んだカードの縁と色づけが短く現れる（下の .mode） */
 .trace {
   position: relative;
   display: block;
-  border-radius: var(--r-sm);
+  border-radius: 9px;
 }
 .trace.is-inline {
   display: inline-block;
   max-width: 100%;
 }
-/* 横並びの小さな部品（ON / OFF など）は、部品の幅のまま上に寄せる */
+/* 横並びの小さな部品（ON / OFF など）は、部品の幅のまま右に寄せる */
 @media (min-width: 761px) {
   .row-control > .trace.is-inline {
-    align-self: flex-start;
+    align-self: flex-end;
   }
 }
 
-/* いまは使われない設定: 部品は操作できるまま、斜線の地と理由を添える */
+/* いまは使われない設定: 部品は操作できるまま、斜線の地・破線の縁と理由を添える */
 .row.is-unused .trace .seg,
 .row.is-unused .trace .select-trigger,
 .row.is-unused .trace .input {
+  border-style: dashed;
   background:
     repeating-linear-gradient(135deg, transparent 0 6px, var(--hatch) 6px 7px),
-    var(--field);
+    var(--surface);
 }
 .row.is-unused .trace .mode:not([aria-checked="true"]) {
+  border-style: dashed;
   background: repeating-linear-gradient(
     135deg,
     transparent 0 6px,
@@ -203,96 +199,89 @@
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  color: var(--ink-2);
-  font-size: var(--fs-xs);
-  line-height: 1.6;
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.65;
 }
 .row-unused .ic {
   margin-top: 4px;
-  color: var(--muted);
+  color: var(--text-3);
 }
 .row-unused strong {
-  font-weight: 600;
-  color: var(--ink);
+  font-weight: 650;
+  color: var(--text);
   margin-right: 4px;
 }
 
-/* ============ 実際の動作: 読み取り板 ============ */
+/* ============ 読み取り板（「実際の動作」「あなたの上書き」）: 右のカード ============ */
 .effective {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
-  padding: 16px 20px 0;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
   background: var(--surface);
-  box-shadow: var(--card-shadow);
 }
-.effective-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 12px;
-}
-.effective-head h2 {
-  font-size: var(--fs-md);
-}
-.effective-head p {
-  color: var(--muted);
-  font-size: var(--fs-xs);
+.effective h2 {
+  margin-top: 2px;
+  font-size: 16px;
 }
 .eff-list {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  border-top: 1px solid var(--line);
-  margin-bottom: -1px;
-}
-.eff-list.is-three {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-direction: column;
+  margin-top: 10px;
 }
 .eff-item {
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: var(--sp-3) var(--sp-3) var(--sp-3) 0;
-  border-bottom: 1px solid var(--line);
-}
-.eff-item + .eff-item {
-  padding-left: var(--sp-3);
-  border-left: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: 7.5em minmax(0, 1fr);
+  gap: 2px 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
 }
 .eff-item dt {
-  font-size: var(--fs-xs);
-  color: var(--muted);
+  padding-top: 1px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-3);
+}
+.eff-item dd {
+  min-width: 0;
 }
 .eff-value {
-  font-size: var(--fs-md);
-  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
   overflow-wrap: anywhere;
-  line-height: 1.5;
+  line-height: 1.55;
 }
-/* 文で書いた値（「Jev が会話ごとに選ぶ」など）は少し太くする */
-.eff-value.is-text,
+/* 文で書いた値（「Jev が会話ごとに選ぶ」など）は本文の書体にする */
+.eff-value.is-text {
+  font-family: var(--font);
+  font-size: 14px;
+  font-weight: 650;
+}
 .model-id.is-text {
-  font-weight: 500;
+  font-weight: 650;
 }
 .eff-note {
-  font-size: var(--fs-xs);
-  color: var(--muted);
-  line-height: 1.55;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-3);
+  line-height: 1.6;
 }
 /* 保存した値と違う値で動いている項目 */
 .eff-item.is-unused .eff-value {
-  text-decoration: underline dotted var(--muted);
+  text-decoration: underline dotted var(--text-3);
   text-underline-offset: 4px;
 }
 .eff-item.is-warn .eff-value,
 .eff-item.is-warn .eff-note {
   color: var(--warn);
 }
-/* 注意は琥珀と色が近いので、▲ の形も添える（#142） */
+/* 注意は、色に加えて ▲ の形も添える */
 .eff-item.is-warn .eff-note::before {
   content: "";
   display: inline-block;
@@ -302,30 +291,38 @@
   background: currentColor;
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
+.eff-caption {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.65;
+}
 
 /* ============ モデル ============ */
-/* モデルのカード: 面の中の沈んだ井戸 */
+/* モデルのカード: カードの中の、一段明るい面 */
 .model-card {
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
-  padding: var(--sp-3) var(--sp-4);
-  background: var(--well);
-  box-shadow: none;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: var(--r);
+  background: var(--surface-2);
 }
 .model-meta {
   flex: 1;
   min-width: 0;
 }
 .model-id {
-  font-size: var(--fs-lg);
+  font-size: 17px;
+  font-weight: 700;
   line-height: 1.4;
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
 .model-sub {
-  color: var(--muted);
-  font-size: var(--fs-xs);
+  color: var(--text-3);
+  font-size: 12.5px;
   overflow-wrap: anywhere;
 }
 .model-actions {
@@ -338,7 +335,7 @@
   justify-content: space-between;
   width: 100%;
   min-width: 0;
-  font-weight: 400;
+  font-weight: 600;
 }
 .fixed-btn > span {
   min-width: 0;
@@ -350,7 +347,7 @@
 .picker-tools {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-3);
+  gap: 12px;
 }
 .chips-filter {
   display: flex;
@@ -362,33 +359,36 @@
   align-items: center;
   gap: 6px;
   min-height: 28px;
-  padding: 0 9px;
-  border: 1px solid var(--line-strong);
+  padding: 0 10px;
+  border: 1px solid var(--border);
   border-radius: 999px;
-  background: var(--wash);
-  color: var(--ink-2);
-  font-size: var(--fs-xs);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
   white-space: nowrap;
+  transition:
+    color var(--dur-fast),
+    border-color var(--dur-fast);
 }
 .chip-f:hover {
-  color: var(--ink);
-  border-color: color-mix(in oklch, var(--ink) 40%, var(--line-strong));
+  color: var(--text);
+  border-color: var(--border-strong);
 }
 .chip-f[aria-pressed="true"] {
-  position: relative;
-  border-color: transparent;
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
   background: var(--accent-soft);
-  color: var(--ink);
-  font-weight: 600;
+  color: var(--accent);
 }
 .chip-f .mono {
   font-size: 11px;
-  opacity: 0.75;
+  font-weight: 500;
+  opacity: 0.8;
 }
 .picker-list {
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--border);
 }
 .picker-row {
   display: grid;
@@ -396,38 +396,37 @@
     28px minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr)
     112px;
   align-items: center;
-  gap: var(--sp-3);
+  gap: 12px;
   width: 100%;
   min-height: 48px;
   padding: 6px 8px;
   border: 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
   background: transparent;
-  color: var(--ink);
+  color: var(--text);
   text-align: left;
-  font-size: var(--fs-sm);
+  font-size: 13.5px;
 }
 .picker-row:hover:not(:disabled) {
-  background: var(--wash);
+  background: var(--surface-2);
 }
 .picker-row[aria-pressed="true"] {
-  background:
-    linear-gradient(var(--accent), var(--accent)) 0 50% / 2px 64% no-repeat,
-    var(--surface-2);
+  background: var(--accent-soft);
 }
 .picker-row[aria-pressed="true"] .p-model {
-  font-weight: 600;
+  font-weight: 700;
 }
 .picker-row:disabled {
-  color: var(--muted);
+  color: var(--text-3);
 }
 .picker-row .p-model {
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 .picker-row .p-prov,
 .picker-row .p-id {
-  color: var(--muted);
-  font-size: var(--fs-xs);
+  color: var(--text-3);
+  font-size: 12.5px;
   overflow-wrap: anywhere;
 }
 .picker-row .p-tags {
@@ -438,87 +437,91 @@
   flex-wrap: wrap;
 }
 .picker-row .p-tags .ic {
-  color: var(--accent-ink);
+  color: var(--accent);
 }
 
 /* ============ サブエージェント ============ */
 .modes {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--sp-2);
-  padding: 2px;
+  grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+  gap: 8px;
 }
+/* 「デフォルト」が加わるマイ設定は 5 枚。1 枚だけが次の段に落ちないよう、列の数を決める */
 .modes.has-default {
   grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+@media (max-width: 1180px) {
+  .modes.has-default {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 .mode {
   position: relative;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  min-height: 132px;
-  padding: 12px 12px 14px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-md);
-  background: transparent;
-  color: var(--ink-2);
+  min-height: 128px;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface-2);
+  color: var(--text-2);
   text-align: left;
   transition:
     border-color var(--dur-fast),
-    background var(--dur-fast),
+    background-color var(--dur-fast),
     color var(--dur-fast);
 }
 .mode:hover {
-  border-color: color-mix(in oklch, var(--ink) 40%, var(--line-strong));
-  background: var(--wash);
-  color: var(--ink);
+  border-color: var(--border-strong);
+  color: var(--text);
 }
 .mode-name {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: var(--fs-md);
-  color: var(--ink);
+  gap: 8px;
+  min-height: 22px;
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
 }
 .mode-name.is-text {
-  font-weight: 500;
-}
-.mode-name::after {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border: 1px solid var(--line-strong);
-  border-radius: 50%;
+  font-family: var(--font);
 }
 .mode-body {
-  font-size: var(--fs-xs);
-  line-height: 1.6;
+  font-size: 12.5px;
+  line-height: 1.65;
 }
-/* 選んだモード: 琥珀の縁と、琥珀の薄い色づけ。切り替えたときは、縁と色づけが短く現れるだけにする
-   （まとまり全体を光が回る動きは、派手すぎるので外した） */
+/* 選んだモード: アクセントの縁と淡い塗り、「選択中」の札。札は飾りで、選択は aria-checked が伝える */
 .mode[aria-checked="true"] {
-  border-color: transparent;
+  border-color: var(--accent);
   background: var(--accent-soft);
-  color: var(--ink);
+  color: var(--text);
 }
 .mode[aria-checked="true"] .mode-name::after {
-  border-color: transparent;
-  background: var(--accent);
+  content: "選択中";
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  border-radius: 5px;
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
 }
+/* 切り替えたときは、縁と色づけが短く現れる */
 [data-row$="-mode"] .trace.is-traced .mode[aria-checked="true"] {
   animation: mode-tint 360ms var(--ease-out) 1;
 }
-[data-row$="-mode"] .trace.is-traced .mode[aria-checked="true"]::before {
-  animation: mode-ring 360ms var(--ease-out) 1;
-}
 @keyframes mode-tint {
   from {
-    background-color: transparent;
-  }
-}
-@keyframes mode-ring {
-  from {
-    opacity: 0;
+    border-color: var(--border);
+    background-color: var(--surface-2);
   }
 }
 /* 保存に失敗して元に戻ったとき: 戻った先のカードの縁が短く赤くなる */
@@ -527,7 +530,7 @@
 }
 @keyframes mode-fail {
   from {
-    box-shadow: 0 0 0 2px var(--danger);
+    box-shadow: 0 0 0 2px var(--bad);
   }
   to {
     box-shadow: 0 0 0 2px transparent;
@@ -538,12 +541,12 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 10px;
-  padding-top: var(--sp-5);
-  padding-bottom: var(--sp-2);
+  padding-top: 24px;
+  padding-bottom: 10px;
 }
 .subhead p {
-  color: var(--muted);
-  font-size: var(--fs-xs);
+  color: var(--text-3);
+  font-size: 12.5px;
 }
 .subhead .row-mark {
   height: 20px;
@@ -551,7 +554,7 @@
   align-self: center;
 }
 .note.pad {
-  padding-top: var(--sp-3);
+  padding-top: 12px;
 }
 .field {
   min-width: 0;
@@ -561,29 +564,28 @@
 }
 .field > label,
 .field > .field-name {
-  font-size: var(--fs-sm);
-  font-weight: 500;
-  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text);
 }
 .field-hint {
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  line-height: 1.6;
+  color: var(--text-3);
+  font-size: 12.5px;
+  line-height: 1.65;
 }
 .form-grid {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-4);
+  gap: 16px;
 }
 
-/* 役割の表とトリガーは、trace そのものを面にする */
+/* 役割の表とトリガーは、trace そのものをカードにする */
 [data-row$="-roles"] > .trace,
 [data-row="g-triggers"] > .trace {
-  padding: 2px 18px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  padding: 6px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
   background: var(--surface);
-  box-shadow: var(--card-shadow);
 }
 .trace > .table-wrap {
   margin: 0;
@@ -591,19 +593,17 @@
   border: 0;
   border-radius: 0;
   background: none;
-  box-shadow: none;
 }
 .roles td {
   vertical-align: top;
 }
 .roles .role-name {
-  font-weight: 600;
-  color: var(--ink);
-  letter-spacing: -0.01em;
+  font-weight: 650;
+  color: var(--text);
 }
 .roles .role-body {
-  color: var(--muted);
-  font-size: var(--fs-xs);
+  color: var(--text-3);
+  font-size: 12.5px;
   max-width: 30ch;
 }
 .roles td.full {
@@ -618,22 +618,22 @@
 .roles .eff {
   display: flex;
   flex-direction: column;
-  font-size: var(--fs-xs);
-  color: var(--ink);
+  font-size: 12.5px;
+  color: var(--text);
   line-height: 1.7;
   white-space: nowrap;
 }
 
 /* ============ トリガー ============ */
 [data-row="g-triggers"] > .trace {
-  padding: 0 20px;
+  padding: 2px 20px;
 }
 .trig-group {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
-  padding: var(--sp-3) 0;
-  border-top: 1px solid var(--line);
+  gap: 8px;
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
 }
 .trig-group:first-child {
   border-top: 0;
@@ -648,17 +648,19 @@
   align-items: center;
   gap: 2px;
   min-height: 34px;
-  padding: 0 2px 0 13px;
-  border: 1px solid var(--line-strong);
+  padding: 0 2px 0 12px;
+  border: 1px solid var(--border);
   border-radius: 999px;
-  background: var(--field);
-  font-size: var(--fs-sm);
+  background: var(--surface-2);
+  font-size: 13px;
+  font-weight: 600;
 }
 .chip.is-off {
   border-style: dashed;
+  background: none;
 }
 .chip.is-off .chip-text {
-  color: var(--muted);
+  color: var(--text-3);
   text-decoration: line-through;
 }
 .chip-text {
@@ -675,16 +677,16 @@
   min-height: 28px;
   padding: 2px 6px 2px 10px;
   margin: 0 2px 0 -6px;
-  border: 1px solid var(--focus);
+  border: 1px solid var(--accent);
   border-radius: 999px;
-  background: var(--field);
-  font-size: var(--fs-sm);
+  background: var(--surface);
+  font-size: 13px;
 }
-/* 入っているスイッチは琥珀の 1 色。位置（つまみが右）でも分かる */
+/* 入っているスイッチはアクセントの塗り。位置（つまみが右）でも分かる */
 .switch {
   position: relative;
   flex: none;
-  width: 34px;
+  width: 36px;
   height: 30px;
   padding: 0;
   border: 0;
@@ -693,43 +695,43 @@
 .switch::before {
   content: "";
   position: absolute;
-  left: 4px;
-  right: 4px;
+  left: 3px;
+  right: 3px;
   top: 50%;
-  height: 14px;
-  margin-top: -7px;
-  border: 1px solid var(--line-strong);
+  height: 16px;
+  margin-top: -8px;
+  border: 1px solid var(--border-strong);
   border-radius: 999px;
-  background: var(--field);
+  background: var(--surface-3);
 }
 .switch::after {
   content: "";
   position: absolute;
-  left: 7px;
+  left: 6px;
   top: 50%;
-  width: 8px;
-  height: 8px;
-  margin-top: -4px;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
   border-radius: 50%;
-  background: var(--muted);
+  background: var(--text-3);
   transition:
     transform var(--dur-fast),
-    background var(--dur-fast);
+    background-color var(--dur-fast);
 }
 .switch[aria-checked="true"]::before {
   border-color: transparent;
   background: var(--accent) border-box;
 }
 .switch[aria-checked="true"]::after {
-  transform: translateX(11px);
-  background: var(--on-accent);
+  transform: translateX(14px);
+  background: var(--accent-ink);
 }
 .trig-form {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   align-items: flex-start;
-  padding-top: var(--sp-3);
+  padding-top: 12px;
 }
 .trig-form .input {
   flex: 1 1 200px;
@@ -740,19 +742,18 @@
 .skill-list {
   display: flex;
   flex-direction: column;
-  padding: 0 20px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  padding: 2px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
   background: var(--surface);
-  box-shadow: var(--card-shadow);
 }
 .skill {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 6px var(--sp-4);
+  gap: 6px 16px;
   align-items: center;
-  padding: var(--sp-3) 0;
-  border-bottom: 1px solid var(--line);
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
 }
 .skill-list > li:last-child {
   border-bottom: 0;
@@ -773,26 +774,21 @@
   padding: 0;
   border: 0;
   background: transparent;
-  font-size: var(--fs-md);
-  color: var(--ink);
-  text-decoration: underline;
-  text-decoration-color: color-mix(
-    in oklch,
-    var(--accent) 55%,
-    var(--line-strong)
-  );
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--accent);
   text-underline-offset: 4px;
   overflow-wrap: anywhere;
   text-align: left;
 }
 .skill-name:hover {
-  color: var(--accent-ink);
-  text-decoration-color: currentColor;
+  text-decoration: underline;
 }
 .skill-desc {
-  color: var(--ink-2);
-  font-size: var(--fs-sm);
-  max-width: 70ch;
+  color: var(--text-2);
+  font-size: 13.5px;
+  max-width: 74ch;
   overflow-wrap: anywhere;
 }
 .skill-actions {
@@ -801,18 +797,19 @@
   gap: 6px;
 }
 .skill-actions .seg button {
-  min-height: 30px;
+  min-height: 28px;
   min-width: 0;
   padding: 0 10px;
-  font-size: var(--fs-xs);
+  font-size: 12.5px;
 }
 .code {
   margin: 0;
-  padding: var(--sp-3) var(--sp-4);
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  background: var(--well);
-  font-size: var(--fs-sm);
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface-2);
+  font-family: var(--mono);
+  font-size: 13px;
   line-height: 1.7;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -822,38 +819,20 @@
 .files {
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--border);
 }
 .files li {
   display: flex;
   justify-content: space-between;
-  gap: var(--sp-3);
+  gap: 12px;
   padding: 6px 0;
-  border-bottom: 1px solid var(--line);
-  font-size: var(--fs-xs);
-  color: var(--ink-2);
+  border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--text-2);
   overflow-wrap: anywhere;
 }
 
 /* ============ 狭い幅 ============ */
-@media (max-width: 1100px) {
-  .eff-list {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .eff-item:nth-child(4) {
-    padding-left: 0;
-    border-left: 0;
-  }
-  .modes.has-default {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-@media (max-width: 900px) {
-  .modes,
-  .modes.has-default {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
 @media (max-width: 760px) {
   .rows,
   .effective,
@@ -861,8 +840,8 @@
   [data-row$="-roles"] > .trace,
   [data-row="g-triggers"] > .trace {
     max-width: none;
-    margin-inline: calc(var(--pad) * -1);
-    padding-inline: var(--pad);
+    margin-inline: calc(var(--gutter) * -1);
+    padding-inline: var(--gutter);
     border-left: 0;
     border-right: 0;
     border-radius: 0;
@@ -873,7 +852,7 @@
   }
   .row {
     grid-template-columns: minmax(0, 1fr) 20px;
-    gap: var(--sp-2) var(--sp-2);
+    gap: 8px;
   }
   .row-label,
   .row.is-block .row-label {
@@ -891,21 +870,6 @@
   .trace.is-inline {
     display: block;
   }
-  .eff-list,
-  .eff-list.is-three {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .eff-item:nth-child(4) {
-    padding-left: var(--sp-3);
-    border-left: 1px solid var(--line);
-  }
-  .eff-item:nth-child(odd) {
-    padding-left: 0;
-    border-left: 0;
-  }
-  .eff-item:last-child:nth-child(odd) {
-    grid-column: 1 / -1;
-  }
   .model-card {
     flex-wrap: wrap;
   }
@@ -914,6 +878,10 @@
   }
   .model-actions .btn {
     flex: 1;
+  }
+  .modes,
+  .modes.has-default {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .mode {
     min-height: 0;
@@ -954,11 +922,11 @@
     height: 40px;
   }
   .switch::before {
-    left: 7px;
-    right: 7px;
+    left: 5px;
+    right: 5px;
   }
   .switch::after {
-    left: 10px;
+    left: 8px;
   }
   .skill {
     grid-template-columns: minmax(0, 1fr);
@@ -972,33 +940,38 @@
     min-height: 40px;
   }
 }
+@media (max-width: 420px) {
+  .modes,
+  .modes.has-default {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 
 /* ============ 定時アクション ============ */
 .sched-list {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-3);
+  gap: 12px;
 }
 .sched {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-3);
-  padding: var(--sp-4);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  gap: 14px;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
   background: var(--surface);
-  box-shadow: var(--card-shadow);
 }
 .sched-head {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: var(--sp-3);
+  gap: 12px;
   align-items: end;
 }
 .sched-when {
   display: grid;
   grid-template-columns: auto minmax(0, 18rem);
-  gap: var(--sp-3);
+  gap: 12px;
   align-items: end;
 }
 .sched-time {
@@ -1007,37 +980,37 @@
 .sched-actions {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
+  gap: 8px;
   padding: 0;
   list-style: none;
 }
 .sched-action {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
-  padding: var(--sp-3);
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  background: var(--well);
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface-2);
 }
 .sched-action-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sp-2);
+  gap: 8px;
 }
 .sched-action-kind {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: var(--fs-sm);
-  font-weight: 500;
-  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text);
 }
 .sched-post {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--sp-2) var(--sp-3);
+  gap: 8px 12px;
 }
 .sched-text {
   grid-column: 1 / -1;
@@ -1049,18 +1022,18 @@
 .sched-add {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--sp-2);
+  gap: 8px;
 }
 .sched-dirty {
-  font-size: var(--fs-sm);
+  font-size: 13px;
 }
 .sched-assets {
-  padding-top: var(--sp-3);
-  max-width: 72ch;
+  padding-top: 12px;
+  max-width: 74ch;
 }
 @media (max-width: 760px) {
   .sched {
-    padding: var(--sp-3);
+    padding: 14px;
   }
   .sched-head {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1077,8 +1050,8 @@
   }
 }
 
-/* ---------- 全体の設定（#161） ---------- */
-/* 変えられない人には部品を無効にして見せる。fieldset の枠と余白は消す。 */
+/* ---------- 変えられない人に見せる設定（#161・#166） ---------- */
+/* 部品を無効にして見せる。fieldset の枠と余白は消し、中の節をページの並びにそのまま入れる。 */
 .app-fields {
   display: contents;
   border: 0;
@@ -1086,9 +1059,27 @@
   padding: 0;
   min-width: 0;
 }
+.page:not(.is-wide) > .app-fields > * {
+  width: 100%;
+  max-width: var(--measure);
+}
+/* 2 列のページでは、fieldset そのものが左の列になる */
+.cols > .app-fields,
+.cols-main {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
 .app-fields-note,
 .moved-note {
-  color: var(--ink-2);
-  font-size: var(--fs-sm);
-  line-height: 1.65;
+  color: var(--text-2);
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+.moved-note a {
+  color: var(--accent);
+  text-underline-offset: 3px;
+}
+.moved-note a:hover {
+  text-decoration: underline;
 }

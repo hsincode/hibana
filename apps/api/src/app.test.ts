@@ -623,6 +623,37 @@ describe("authz", () => {
   });
 });
 
+// Decision record #202: the server list's tiles show the effort and the
+// subagent mode beside the model, so the list answers with the saved values.
+test("the guild list carries the saved effort, the subagent mode and Jev", async () => {
+  const { app } = await setup();
+  const saved = await app.handle(
+    req("/api/guilds/g1/settings", {
+      cookie: "sess-admin",
+      method: "PATCH",
+      body: JSON.stringify({
+        effort: "low",
+        // Multi-Agent is stored as three switches; the list names the one mode.
+        subagent_enabled: true,
+        ultra_mode: true,
+        multi_agent: true,
+        jev_enabled: false,
+      }),
+    }),
+  );
+  expect(saved.status).toBe(200);
+  const { guilds } = (await (
+    await app.handle(req("/api/guilds", { cookie: "sess-free" }))
+  ).json()) as { guilds: Record<string, unknown>[] };
+  expect(guilds).toHaveLength(1);
+  expect(guilds[0]).toMatchObject({
+    id: "g1",
+    effort: "low",
+    subagent_mode: "multi",
+    jev_enabled: false,
+  });
+});
+
 // Decision record #76: Anthropic Workspace offers the models `anthropic` has
 // under a provider of its own. Its presets ship unpublished.
 describe("anthropic workspace", () => {
@@ -650,6 +681,10 @@ describe("anthropic workspace", () => {
         icon: null,
         preset: "gpt-6-luna",
         provider: "codex_plus",
+        // The saved values the server list's tiles read (#202).
+        effort: "max",
+        subagent_mode: "on",
+        jev_enabled: true,
         bot_disabled: false,
         member: true,
         // The hook's list carries no Discord permissions (#166).
@@ -692,6 +727,9 @@ describe("anthropic workspace", () => {
         icon: null,
         preset: "claude-haiku-5-5",
         provider: "anthropic_workspace",
+        effort: "high",
+        subagent_mode: "on",
+        jev_enabled: true,
         bot_disabled: false,
         member: true,
         can_manage: false,

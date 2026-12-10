@@ -82,6 +82,7 @@ import {
   normalizeGuild,
   guildPatchSchema,
   patchPresetIds,
+  subagentMode,
   userOverridePatchSchema,
 } from "./settings";
 import {
@@ -922,6 +923,14 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
               // The model alone no longer names the provider: Anthropic
               // Workspace offers the models `anthropic` has (#76).
               provider: row.selection?.provider ?? null,
+              // What the server list's tiles read beside the model (#202): the
+              // saved effort, the one mode the three switches come to and
+              // whether Jev decides. The dashboard derives the working values
+              // from them as the server's own page does, without a request
+              // per server.
+              effort: row.effort ?? row.selection?.effort ?? null,
+              subagent_mode: subagentMode(row),
+              jev_enabled: row.jev_enabled,
               bot_disabled: row.bot_disabled,
               member: mineIds.has(g.id),
               can_manage: staff || manageIds.has(g.id),

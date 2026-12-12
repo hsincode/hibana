@@ -18,6 +18,7 @@ import { AgentSections, guildEffective } from "./Agent";
 import { GuildArtifacts } from "./Artifacts";
 import { GuildData } from "./Data";
 import { GuildSchedules } from "./Schedules";
+import { GuildSwitcher } from "./GuildSwitcher";
 import { Select } from "./controls";
 import { roleAllows } from "./ModelPicker";
 import {
@@ -176,22 +177,37 @@ export function GuildPage() {
   const needsSettings = page.autosave;
   return (
     <SaveMarksContext.Provider value={marks}>
-      <div className={`page${page.wide ? " is-wide" : ""}`}>
+      {/* エージェントのページは、設定の右に「実際の動作」を置くので幅を広げる。 */}
+      <div className={`page${page.wide || page.path === "" ? " is-wide" : ""}`}>
         <header className="page-head">
           <div className="guild-heading">
             <Avatar
               key={guild?.id ?? id}
               src={guild ? cdnUrl("icons", guild.id, guild.icon) : null}
               name={guild?.name ?? id}
+              large
             />
             <div className="titles">
+              <p className="eyebrow">
+                Server
+                {/* 設定を変えられるか（#166）。旧 API は can_manage を返さないので、そのときは書かない。 */}
+                {guild?.can_manage === true && " ・ 管理できます"}
+                {guild?.can_manage === false && " ・ 見るだけ"}
+              </p>
               <h1>{guild?.name ?? "サーバー設定"}</h1>
               <p className="sub">
                 サーバー設定 · <span className="mono">{id}</span>
               </p>
             </div>
+            {guilds.length > 1 && (
+              <GuildSwitcher
+                guilds={guilds}
+                currentId={id}
+                name={guild?.name ?? id}
+              />
+            )}
           </div>
-          {/* 狭い幅ではサイドバーが引き出しになるので、7 ページをタブ帯でも出す。 */}
+          {/* 7 ページのタブ帯。どの幅でも出す（サイドバーは無い、#204）。 */}
           <nav className="guild-tabs" aria-label="サーバーのページ">
             {GUILD_PAGES.map((p) => (
               <NavLink key={p.path} to={guildPath(id, p.path)} end>
@@ -212,17 +228,16 @@ export function GuildPage() {
         )}
 
         {ready && page.path === "" && (
-          <Effective
-            title="実際の動作"
-            caption="保存した設定の組み合わせから決まる値です。bot の環境変数や接続の状態は反映していません。"
-            items={guildEffective(settings)}
-          />
-        )}
-        {ready && needsSettings && (
-          // 見るだけの人には、同じ部品を無効にして見せる（fieldset の disabled、#166）。
-          <fieldset className="app-fields" disabled={!canEdit}>
-            {!canEdit && <ManageNote />}
-            {page.path === "" && (
+          // 「実際の動作」は HTML では設定より先に置く: 狭い幅では設定の上、広い幅では右の列に出る。
+          <div className="cols">
+            <Effective
+              title="実際の動作"
+              caption="保存した設定の組み合わせから決まる値です。bot の環境変数や接続の状態は反映していません。"
+              items={guildEffective(settings)}
+            />
+            {/* 見るだけの人には、同じ部品を無効にして見せる（fieldset の disabled、#166）。 */}
+            <fieldset className="app-fields" disabled={!canEdit}>
+              {!canEdit && <ManageNote />}
               <AgentSections
                 scope="guild"
                 catalog={cat}
@@ -230,7 +245,12 @@ export function GuildPage() {
                 role={me?.role}
                 patch={patch}
               />
-            )}
+            </fieldset>
+          </div>
+        )}
+        {ready && needsSettings && page.path !== "" && (
+          <fieldset className="app-fields" disabled={!canEdit}>
+            {!canEdit && <ManageNote />}
             {page.path === "tools" && (
               <ToolsSections
                 catalog={cat}

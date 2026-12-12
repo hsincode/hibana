@@ -87,6 +87,26 @@ function interplay(s: OverlaySettings) {
  * bot の環境変数や接続の状態までは分からないので、見出しの説明でそう断る。
  */
 export function guildEffective(s: OverlaySettings): EffectiveItem[] {
+  const parts = effectiveParts(s);
+  return [parts.model, parts.effort, parts.subagents, parts.jev, parts.jevTask];
+}
+
+/**
+ * サーバーの一覧のタイルに出す 1 行（#204）。「実際の動作」と同じ決め方で、
+ * effort とサブエージェントのモードだけを読む（一覧とサーバーのページで値が食い違わない）。
+ */
+export function guildBrief(s: OverlaySettings): string {
+  const { effort, subagents } = effectiveParts(s);
+  return `effort ${effort.value} ・ サブエージェント ${subagents.value}`;
+}
+
+function effectiveParts(s: OverlaySettings): {
+  model: EffectiveItem;
+  effort: EffectiveItem;
+  subagents: EffectiveItem;
+  jev: EffectiveItem;
+  jevTask: EffectiveItem;
+} {
   const {
     auto,
     noSubagents,
@@ -100,61 +120,63 @@ export function guildEffective(s: OverlaySettings): EffectiveItem[] {
   const selection = s.selection;
   const savedEffort = s.effort ?? selection?.effort ?? "max";
   const jev = s.jev_enabled === true;
-  const items: EffectiveItem[] = [];
 
+  let model: EffectiveItem;
   if (auto && jev) {
     // どのモデルが候補かは routing の表（docs/jev.md）で決まり、表はよく変わるので、ここには書かない。
-    items.push({
+    model = {
       label: "モデル",
       value: "Jev が会話ごとに選ぶ",
       note: "依頼の難易度と、依頼でのモデルの指定で決まります。",
-    });
+    };
   } else if (auto) {
-    items.push({
+    model = {
       label: "モデル",
       value: modelName(AUTO_ROUTE_FALLBACK),
       note: "Jev 判定が OFF のため、Auto は毎回このモデルで応答します。",
       warn: true,
-    });
+    };
   } else if (selection?.model) {
-    items.push({
+    model = {
       label: "モデル",
       value: modelName({
         provider: selection.provider,
         model: selection.model,
       }),
       note: providerMeta(selection.provider).label,
-    });
+    };
   } else {
-    items.push({
+    model = {
       label: "モデル",
       value: "env 既定",
       note: "bot の環境変数の既定",
-    });
+    };
   }
 
+  let effort: EffectiveItem;
   if (auto) {
-    items.push({
+    effort = {
       label: "effort",
       value: jev ? "Jev が決める" : AUTO_ROUTE_FALLBACK.effort,
       note: jev
         ? `保存値 ${savedEffort} は使われません。`
         : `Jev 判定が OFF の間の固定値です。保存値 ${savedEffort} は使われません。`,
       unused: true,
-    });
+    };
   } else if (ultraActive) {
-    items.push({
+    effort = {
       label: "effort",
       value: "xhigh",
       note: `ultra の間。保存値 ${savedEffort} は ultra を外すと使われます。`,
       unused: true,
-    });
+    };
   } else {
-    items.push({ label: "effort", value: savedEffort });
+    effort = { label: "effort", value: savedEffort };
   }
 
+  let subagents: EffectiveItem;
   if (workspace) {
-    items.push({
+    subagents = {
       label: "サブエージェント",
       value: workspaceUltra ? "ultra" : "off",
       note: workspaceUltra
@@ -163,9 +185,9 @@ export function guildEffective(s: OverlaySettings): EffectiveItem[] {
           ? `Anthropic Workspace では委譲なしで動きます。保存値 ${mode} は他のモデルに切り替えると使われます。`
           : undefined,
       unused: workspaceReduced,
-    });
+    };
   } else if (noSubagents) {
-    items.push({
+    subagents = {
       label: "サブエージェント",
       value: "off",
       note:
@@ -173,34 +195,40 @@ export function guildEffective(s: OverlaySettings): EffectiveItem[] {
           ? "Anthropic のモデルでは常に off。"
           : `Anthropic のモデルでは常に off。保存値 ${mode} は他のモデルに切り替えると使われます。`,
       unused: mode !== "off",
-    });
+    };
   } else {
-    items.push({
+    subagents = {
       label: "サブエージェント",
       value: mode,
       note: mode === "multi" ? "統括役が調査・作成・検証に分担" : undefined,
-    });
+    };
   }
 
-  items.push({ label: "Jev 判定", value: onOff(s.jev_enabled) });
+  let jevTask: EffectiveItem;
   if (workspace && s.jev_task_enabled === true) {
-    items.push({
+    jevTask = {
       label: "Jev 行動選択",
       value: "使わない",
       note: "Anthropic Workspace では使いません。保存値は ON。",
       unused: true,
-    });
+    };
   } else if (multiActive && s.jev_task_enabled === true) {
-    items.push({
+    jevTask = {
       label: "Jev 行動選択",
       value: "使わない",
       note: "multi では並列の分担を優先します。保存値は ON。",
       unused: true,
-    });
+    };
   } else {
-    items.push({ label: "Jev 行動選択", value: onOff(s.jev_task_enabled) });
+    jevTask = { label: "Jev 行動選択", value: onOff(s.jev_task_enabled) };
   }
-  return items;
+  return {
+    model,
+    effort,
+    subagents,
+    jev: { label: "Jev 判定", value: onOff(s.jev_enabled) },
+    jevTask,
+  };
 }
 
 const SUBAGENT_MODES: { mode: SubagentMode; body: string }[] = [

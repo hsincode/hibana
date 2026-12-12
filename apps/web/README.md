@@ -11,8 +11,9 @@ Advisorと自動モデルRouterの設定画面はありません。
 ページの分け方、保存の見せ方、色・書体・動きの決まりは [docs/web-dashboard.md](../../docs/web-dashboard.md) にまとめてあります。
 
 - `src/nav.ts`: ページとコマンドパレットの項目の一覧
-- `src/Shell.tsx`: 上部バーとサイドバー。`src/Palette.tsx`: コマンドパレット
-- `src/Guild.tsx`: サーバー設定の 5 ページ。`src/Me.tsx`: マイ設定
+- `src/Shell.tsx`: ヘッダー（ナビ・保存の状態・検索・外観・アカウント）。`src/Palette.tsx`: コマンドパレット
+- `src/Servers.tsx`: サーバー一覧（モデル別・一覧・今月の予算のカード）
+- `src/Guild.tsx`: サーバー設定の 7 ページ。`src/GuildSwitcher.tsx`: サーバーの切替。`src/Me.tsx`: マイ設定
 - `src/Agent.tsx`: モデル・サブエージェント・Jev の設定行と「実際の動作」
 - `src/settings.tsx`: 保存（楽観更新と巻き戻し）とコンテキストの設定行。`src/save.tsx`: 保存の印と設定行
 - `src/styles/`: スタイル。`src/fonts/`: 同梱している書体（出所とライセンスは同じディレクトリの README）

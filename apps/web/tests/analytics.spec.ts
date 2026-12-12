@@ -290,7 +290,7 @@ for (const width of [1440, 390]) {
     await page.keyboard.press("ArrowLeft");
     await expect(page.locator(".chart-tip")).toContainText("$6.45");
     await expect(page.locator(".chart-tip")).toContainText("目安以内");
-    // The chosen day is the one amber bar (#142).
+    // The chosen day is the one bar in the accent colour (#204).
     await expect(page.locator(".chart-bar.is-sel")).toHaveCount(1);
 
     expect(
@@ -422,6 +422,79 @@ test("any user finds analytics among the pages for everyone, not under 管理", 
     .locator(".stat")
     .filter({ has: page.locator(".stat-label", { hasText: "今日の推計" }) });
   await expect(card).toContainText("$3.21");
+});
+
+// #204: the server list shows this month's budget beside the list, from the
+// same two reports the analytics page reads.
+test("the server list shows this month's budget to those who may view analytics", async ({
+  page,
+}) => {
+  const { months, todays } = await mockApi(page, byMonth);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const card = page.getByRole("complementary", { name: "今月の予算" });
+  // October: $48.29 of $200 is spent on the days that have ended.
+  await expect(card).toContainText("2026年10月");
+  await expect(card).toContainText("$151.71");
+  await expect(card).toContainText("月の予算 $200.00 のうち $48.29 を使用");
+  await expect(card.getByRole("meter")).toHaveAttribute("aria-valuenow", "24");
+  await expect(card).toContainText("今日の推計");
+  await expect(card).toContainText("$3.21");
+  await expect(card).toContainText("$6.45");
+  // Only the current month and today are asked for.
+  expect(new Set(months)).toEqual(new Set([null]));
+  expect(todays.count).toBeGreaterThan(0);
+  // The card sits beside the list, not above it.
+  const list = await page.locator(".cols-main").boundingBox();
+  const box = await card.boundingBox();
+  expect(box!.x).toBeGreaterThanOrEqual(list!.x + list!.width);
+  await page.screenshot({
+    path: "test-results/servers-budget-1440.png",
+    fullPage: true,
+    animations: "disabled",
+  });
+  // Narrow screens: one column, with the card above the list.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const narrow = await card.boundingBox();
+  expect(narrow!.y).toBeLessThan(
+    (await page.locator(".cols-main").boundingBox())!.y,
+  );
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: "test-results/servers-budget-390.png",
+    fullPage: true,
+    animations: "disabled",
+  });
+  await card.getByRole("link", { name: "利用料を見る" }).click();
+  await expect(page).toHaveURL(/\/analytics$/);
+});
+
+test("the server list has no budget card without the Admin API key, or when the report fails", async ({
+  page,
+}) => {
+  let reply: CostReply = { json: { configured: false } };
+  await mockApi(page, () => reply);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const next of [
+    reply,
+    { status: 502, json: { error: "Anthropic API 500" } },
+  ]) {
+    reply = next;
+    await page.goto("/");
+    await expect(
+      page.getByRole("heading", { name: "サーバー", level: 1 }),
+    ).toBeVisible();
+    await expect(page.locator(".skeleton")).toHaveCount(0);
+    await expect(
+      page.getByRole("complementary", { name: "今月の予算" }),
+    ).toHaveCount(0);
+    // The failure stays on the analytics page; the list shows no alert for it.
+    await expect(page.getByRole("alert")).toHaveCount(0);
+  }
 });
 
 test("today's estimate is read again every minute and keeps its last figure through an error", async ({

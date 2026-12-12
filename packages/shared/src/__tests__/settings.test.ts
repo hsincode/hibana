@@ -30,6 +30,7 @@ import {
   type UserOverrideRow,
   type UserOverridePatch,
 } from "../settings";
+import { canonicalModel } from "../catalog";
 
 test("PROVIDER=refuseless seeds new rows with its first preset, like the bot", () => {
   expect(settingsDefaults({ PROVIDER: "refuseless" }).selection).toEqual({
@@ -68,6 +69,31 @@ test("GPT-6.1 Terra presets select Terra on each GPT account without changing de
   expect(settingsDefaults({ PROVIDER: "chatgpt" }).selection?.model).toBe(
     "gpt-6.1-sol",
   );
+});
+
+test("GPT-6.3 Astra presets select Astra on each GPT account without changing defaults", () => {
+  for (const [preset, provider] of [
+    ["plus-astra", "codex_plus"],
+    ["pro-astra", "codex_pro"],
+    ["chatgpt-astra", "chatgpt"],
+  ])
+    expect(applyPatch(emptyGuild(), { preset }).selection).toEqual({
+      provider,
+      model: "gpt-6.3-astra",
+      effort: "max",
+    });
+  expect(settingsDefaults({}).selection?.model).toBe("gpt-6-luna");
+  expect(settingsDefaults({ PROVIDER: "codex_pro" }).selection?.model).toBe(
+    "gpt-6.1-sol",
+  );
+  expect(settingsDefaults({ PROVIDER: "chatgpt" }).selection?.model).toBe(
+    "gpt-6.1-sol",
+  );
+  // The unreleased `gpt-6-astra` the ids were wired for reads as 6.3 on the
+  // GPT accounts only.
+  for (const provider of ["codex_plus", "codex_pro", "chatgpt"])
+    expect(canonicalModel(provider, "gpt-6-astra")).toBe("gpt-6.3-astra");
+  expect(canonicalModel("openai", "gpt-6-astra")).toBe("gpt-6-astra");
 });
 
 test("new and legacy settings contain concrete values and preserve false, zero and empty lists", () => {

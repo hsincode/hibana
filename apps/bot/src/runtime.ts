@@ -3,7 +3,6 @@ import {
   MODEL_PRESETS,
   canonicalPresetId,
   isAutoRoute,
-  serverShared,
   subagentsUnsupported,
   unpublishedPresetIds,
   premiumPresetIds,
@@ -278,8 +277,9 @@ export class Runtime {
     );
   }
   /** Whether this user's turns may run the preset. Picking a preset needs
-   *  canSelect; a `server_shared` preset that a server selected also serves
-   *  every member (#35). The auto preset covers the models it routes to. */
+   *  canSelect; the Premium floor applies to whoever saves a setting, so a
+   *  preset a server selected serves every member (#35, #208). The auto
+   *  preset covers the models it routes to. */
   canUse(preset: string, guildId: string | undefined, userId: string) {
     if (this.canSelect(preset, userId)) return true;
     const p = MODEL_PRESETS.find((p) => p.id === preset);
@@ -292,8 +292,6 @@ export class Runtime {
     return Boolean(
       p &&
       server &&
-      serverShared(p.id) &&
-      serverShared(server.id) &&
       (server.id === p.id ||
         (isAutoRoute(server) && p.provider === server.provider)) &&
       !this.snapshot.unpublished_presets.includes(p.id) &&
@@ -412,10 +410,10 @@ export class Runtime {
     const preset = MODEL_PRESETS.find(
       (p) => p.provider === selection.provider && p.model === selection.model,
     );
-    // A member without the plan keeps a server's `server_shared` pick, but
-    // not one stored on their own row (e.g. after losing the plan).
-    const shared =
-      preset && user.selection == null && guildId && serverShared(preset.id);
+    // The Premium floor applies to whoever saves a setting (#35, #208): a
+    // member without the plan keeps any preset the server picked, but not one
+    // stored on their own row (e.g. after losing the plan).
+    const shared = preset && user.selection == null && guildId;
     const unavailable =
       preset &&
       userId &&

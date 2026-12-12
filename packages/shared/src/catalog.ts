@@ -313,15 +313,16 @@ export const MODEL_PRESETS = [
     name: "GPT-6.1 Terra",
     label: "Codex Plus / GPT-6.1 Terra",
   },
-  // Unreleased GPT-6 Astra. Wired now so flipping `published` on the admin
-  // screen is enough at launch — no code deploy. Default unpublished.
+  // GPT-6.3 Astra (2026-12-11, #206): the flagship, on all three GPT accounts. The
+  // `*-astra` ids were wired unpublished for an unreleased `gpt-6-astra`; they
+  // now point at `gpt-6.3-astra`, and reads rewrite the old wire id. Listed
+  // after Terra so no provider's first preset, and so no default model, changes.
   {
     id: "plus-astra",
     provider: "codex_plus",
-    model: "gpt-6-astra",
-    name: "GPT-6 Astra",
-    label: "Codex Plus / GPT-6 Astra",
-    published: false,
+    model: "gpt-6.3-astra",
+    name: "GPT-6.3 Astra",
+    label: "Codex Plus / GPT-6.3 Astra",
   },
   // Codex Pro: the same GPT models as Codex Plus on a second account
   // (own key / quota), so the id has to say which one a turn is billed to.
@@ -349,10 +350,9 @@ export const MODEL_PRESETS = [
   {
     id: "pro-astra",
     provider: "codex_pro",
-    model: "gpt-6-astra",
-    name: "GPT-6 Astra",
-    label: "Codex Pro / GPT-6 Astra",
-    published: false,
+    model: "gpt-6.3-astra",
+    name: "GPT-6.3 Astra",
+    label: "Codex Pro / GPT-6.3 Astra",
   },
   // Match Codex Pro's model and publication defaults, with independent
   // credentials. Public models are usable by Free users after staff login.
@@ -380,10 +380,9 @@ export const MODEL_PRESETS = [
   {
     id: "chatgpt-astra",
     provider: "chatgpt",
-    model: "gpt-6-astra",
-    name: "GPT-6 Astra",
-    label: "ChatGPT / GPT-6 Astra",
-    published: false,
+    model: "gpt-6.3-astra",
+    name: "GPT-6.3 Astra",
+    label: "ChatGPT / GPT-6.3 Astra",
   },
   // Refuseless (`REFUSELESS_API_KEY`), an OpenAI-compatible Chat Completions
   // endpoint. The wire ids are the ones its `GET /v1/models` listed on
@@ -475,6 +474,10 @@ const MODEL_WIRE_ALIASES: Record<
   },
   "gpt-5.6-luna": {
     model: "gpt-6-luna",
+    providers: ["codex_plus", "codex_pro", "chatgpt"],
+  },
+  "gpt-6-astra": {
+    model: "gpt-6.3-astra",
     providers: ["codex_plus", "codex_pro", "chatgpt"],
   },
   "claude-fable-5": { model: "claude-fable-5-2", providers: ["claude_max"] },

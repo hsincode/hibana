@@ -285,10 +285,8 @@ describe("authz", () => {
     expect(freeIds).not.toContain("gemini-3.8-flash");
     expect(freeIds).not.toContain("gemini-4-pro");
     expect(freeIds).not.toContain("gemini-4-flash");
-    expect(freeIds).not.toContain("plus-astra");
     expect(freeIds).not.toContain("plus-6-sol");
     expect(freeIds).not.toContain("plus-6-luna");
-    expect(freeIds).not.toContain("pro-astra");
     expect(freeIds).not.toContain("pro-6-sol");
     expect(freeIds).not.toContain("pro-6-luna");
     expect(freeIds).toContain("opus-5");
@@ -297,6 +295,9 @@ describe("authz", () => {
     expect(freeIds).toContain("gemini-3.7-flash");
     expect(freeIds).toContain("plus-terra");
     expect(freeIds).toContain("pro-terra");
+    // GPT-6.3 Astra ships published on the ids wired for it (2026-12-11).
+    expect(freeIds).toContain("plus-astra");
+    expect(freeIds).toContain("pro-astra");
 
     const admin = await app.handle(
       req("/api/catalog", { cookie: "sess-admin" }),
@@ -318,8 +319,10 @@ describe("authz", () => {
     expect(byId["gemini-3.8-flash"]?.published).toBe(false);
     expect(byId["gemini-4-pro"]?.published).toBe(false);
     expect(byId["gemini-4-flash"]?.published).toBe(false);
-    expect(byId["plus-astra"]?.published).toBe(false);
-    expect(byId["pro-astra"]?.published).toBe(false);
+    expect(byId["plus-astra"]?.published).toBe(true);
+    expect(byId["plus-astra"]?.model).toBe("gpt-6.3-astra");
+    expect(byId["pro-astra"]?.published).toBe(true);
+    expect(byId["pro-astra"]?.model).toBe("gpt-6.3-astra");
     expect(byId["sol"]?.model).toBe("gpt-6.1-sol");
     expect(byId["plus-luna"]?.model).toBe("gpt-6-luna");
     expect(byId["plus-luna"]?.published).toBe(true);
@@ -371,8 +374,8 @@ describe("authz", () => {
     expect(body.unpublished_presets).toContain("sonnet-5-5");
     expect(body.unpublished_presets).toContain("gemini-4-pro");
     expect(body.unpublished_presets).toContain("gemini-4-flash");
-    expect(body.unpublished_presets).toContain("plus-astra");
-    expect(body.unpublished_presets).toContain("pro-astra");
+    expect(body.unpublished_presets).not.toContain("plus-astra");
+    expect(body.unpublished_presets).not.toContain("pro-astra");
     expect(body.unpublished_presets).not.toContain("sol");
     expect(body.unpublished_presets).not.toContain("plus-luna");
     expect(body.unpublished_presets).not.toContain("max-opus-5-5");
@@ -2102,7 +2105,7 @@ test("Multi-Agent role overrides merge per role and enforce plan and visibility 
     ).toBe(403);
     const hidden = await patch({
       multi_agent_roles: {
-        reviewer: { model: { mode: "fixed", preset: "plus-astra" } },
+        reviewer: { model: { mode: "fixed", preset: "gemini-4-pro" } },
       },
     });
     expect(hidden.status).toBe(403);

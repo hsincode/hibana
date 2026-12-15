@@ -492,6 +492,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
       8 * 1024 ** 3,
       1,
     ),
+    // Free disk space (for unprivileged users) that sandbox commands and
+    // workspace writes leave to the bot's own saves; 0 turns the check off.
+    workspaceMinFreeBytes: numberEnv(
+      env,
+      "SANDBOX_MIN_FREE_BYTES",
+      1024 ** 3,
+      0,
+    ),
     workspaceTtl: numberEnv(env, "SANDBOX_TTL_HOURS", 12) * 3600000,
     voiceEnabled: flag(env, "VOICE_ENABLED", false),
     xaiKey: env.XAI_API_KEY || "",

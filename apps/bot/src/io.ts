@@ -1,4 +1,4 @@
-import { mkdir, rename, readFile, writeFile } from "node:fs/promises";
+import { mkdir, rename, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 export async function readJson<T>(path: string, fallback: T): Promise<T> {
   try {
@@ -11,10 +11,17 @@ export async function readJson<T>(path: string, fallback: T): Promise<T> {
 export async function atomicJson(path: string, value: unknown) {
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const temporary = `${path}.${crypto.randomUUID()}.tmp`;
-  await writeFile(temporary, JSON.stringify(value, null, 2) + "\n", {
-    mode: 0o600,
-  });
-  await rename(temporary, path);
+  try {
+    await writeFile(temporary, JSON.stringify(value, null, 2) + "\n", {
+      mode: 0o600,
+    });
+    await rename(temporary, path);
+  } catch (error) {
+    // A write cut short by a full disk leaves part of the file behind, and
+    // every failed save would add another (#211).
+    await rm(temporary, { force: true }).catch(() => {});
+    throw error;
+  }
 }
 export class Serial {
   private pending: Promise<unknown> = Promise.resolve();

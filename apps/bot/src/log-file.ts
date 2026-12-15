@@ -27,6 +27,12 @@ export interface DailyLogOptions {
 /**
  * A pino destination that appends to `hibana-YYYY-MM-DD.log` in `dir`,
  * starting a new file when the UTC date changes and pruning old files.
+ *
+ * The destination never fails. A line the file cannot take (a full disk) is
+ * left to the other pino stream, stdout, which reaches the journal: passing
+ * the error on would make the destination emit "error" with no listener, and
+ * the process would exit (#211). The failed file is closed and the next line
+ * opens it again. A run of failures is reported once, and so is the recovery.
  */
 export async function dailyLogFile(dir: string, options: DailyLogOptions = {}) {
   const open =
@@ -39,21 +45,47 @@ export async function dailyLogFile(dir: string, options: DailyLogOptions = {}) {
   await pruneLogs(dir);
   let day = "";
   let file: Writable | undefined;
+  let failing = false;
+  // A failed stream reports through its write callback and its "error" event;
+  // count it once, so a late event does not reopen a run already recovered.
+  const failed = new WeakSet<Writable>();
+  const fail = (stream: Writable, error: Error) => {
+    if (failed.has(stream)) return;
+    failed.add(stream);
+    if (file === stream) file = undefined;
+    stream.destroy();
+    if (failing) return;
+    failing = true;
+    report(
+      `Log write failed: ${error.message}; lines go to stdout only until the file can be written\n`,
+    );
+  };
   const destination = new Writable({
     write(chunk, encoding, callback) {
       const date = today();
       if (date !== day) {
         file?.end();
+        file = undefined;
         day = date;
-        file = open(join(dir, `hibana-${day}.log`));
-        file.on("error", (error) =>
-          report(`Log write failed: ${error.message}\n`),
-        );
         void pruneLogs(dir).catch((error) =>
           report(`Log retention failed: ${String(error)}\n`),
         );
       }
-      file!.write(chunk, encoding, callback);
+      if (!file) {
+        const opened = open(join(dir, `hibana-${day}.log`));
+        // A file stream also emits its write and open errors as events.
+        opened.on("error", (error) => fail(opened, error));
+        file = opened;
+      }
+      const current = file;
+      current.write(chunk, encoding, (error) => {
+        if (error) fail(current, error);
+        else if (failing) {
+          failing = false;
+          report("Log writes resumed\n");
+        }
+        callback();
+      });
     },
   });
   return { destination, end: () => file?.end() };

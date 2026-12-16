@@ -1,5 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <!-- 端まで塗る（iOS などが角を丸めるので、角丸は付けない）。星は favicon.svg と同じ形と色 -->
-  <rect width="512" height="512" fill="#1d1913"/>
-  <path transform="translate(256 256) scale(9.6) translate(-16 -16.9)" d="M16 6.5l2.9 7.5 7.5 2.9-7.5 2.9L16 27.3l-2.9-7.5L5.6 16.9l7.5-2.9L16 6.5z" fill="#fbfaf7"/>
+  <rect width="512" height="512" fill="#86b0ff"/>
+  <g transform="translate(256 256) scale(14) translate(-12 -12)" fill="#0b1220">
+    <path d="M12 1.5l2.2 8.3 8.3 2.2-8.3 2.2-2.2 8.3-2.2-8.3L1.5 12l8.3-2.2L12 1.5Z"/>
+    <path opacity=".55" d="M19 2.5l.8 2.7 2.7.8-2.7.8-.8 2.7-.8-2.7-2.7-.8 2.7-.8.8-2.7Z"/>
+  </g>
 </svg>

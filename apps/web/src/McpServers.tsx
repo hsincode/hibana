@@ -350,7 +350,7 @@ function McpServerForm({
           onChange={(e) => onChange({ ...d, description: e.target.value })}
         />
         <span className="field-hint">
-          何に使うサーバーか。モデルと、ダッシュボードを見る人に見えます。
+          何について、どんなときに使うサーバーか。モデルは会話のはじめにこれを読み、使うかどうかを決めます。ダッシュボードを見る人にも見えます。
         </span>
       </label>
       <label className="field">

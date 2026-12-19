@@ -4,8 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "discord.js";
 import pino from "pino";
+import { emptyGuild } from "@hibana/shared/settings";
 import { Agent } from "../agent";
 import { loadConfig } from "../config";
+import { promptMessages, promptSections, promptUpdates } from "../harness";
 import { LlmClient } from "../llm";
 import { publicFetch } from "../network";
 import { Runtime } from "../runtime";
@@ -190,6 +192,67 @@ const failure = (work: Promise<unknown>) =>
   );
 const withImages = (...content: Json[]): Fake => ({
   call: () => ({ result: { content } }),
+});
+
+describe("what a conversation is told of the servers", () => {
+  test("it opens with the name and description of each one it can use, and nothing else of it", async () => {
+    const f = await fixture({}, [
+      { description: "Searches the\n  meeting notes" },
+      { name: "bare", description: "", url: "https://bare.example.org/mcp" },
+      {
+        name: "other",
+        guild_ids: [OTHER_GUILD],
+        description: "Not for this one",
+      },
+    ]);
+    const open = async (c: Context) => {
+      const { system, sections } = await promptSections(f.runtime, c, "- a: b");
+      return { mcp: sections.mcp!, all: promptMessages(system, sections) };
+    };
+    const { mcp, all } = await open(ctx());
+    expect(mcp.split("\n").slice(1)).toEqual([
+      "- notes: Searches the meeting notes",
+      "- bare",
+    ]);
+    // After the system text, which every conversation shares in the cache.
+    expect(all[0]!.content).not.toContain("meeting notes");
+    expect(all.at(-1)!.content).toContain(
+      `## Skills\n- a: b\n\n## MCP servers\n${mcp}\n</INSTRUCTIONS>`,
+    );
+    expect(JSON.stringify(all)).not.toMatch(/example\.(com|org|net)|Not for/);
+    // No request is made to tell it.
+    expect(f.at("notes.example.com")).toEqual([]);
+
+    // Where there is none to use, the opening has no such part.
+    for (const c of [
+      ctx({ guildId: undefined }),
+      ctx({ guildId: "100000000000000003" }),
+    ]) {
+      const none = await open(c);
+      expect(none.mcp).toBe("");
+      expect(none.all.at(-1)!.content).not.toContain("## MCP servers");
+    }
+    f.runtime.snapshot.guilds[GUILD] = { ...emptyGuild(), mcp_enabled: false };
+    expect((await open(ctx())).mcp).toBe("");
+  });
+
+  test("a conversation already under way is told once when a server is added, and when it is gone", async () => {
+    const f = await fixture({});
+    const { sections } = await promptSections(f.runtime, ctx(), "");
+    // As stored by a version that had no such part.
+    const { mcp: _, ...opening } = sections;
+    const added = promptUpdates(opening, sections, []);
+    expect(added).toHaveLength(1);
+    expect(added[0]!.content).toContain(
+      `<part replaces="the MCP servers list">\n## MCP servers\n${sections.mcp}\n</part>`,
+    );
+    expect(promptUpdates(opening, sections, added)).toEqual([]);
+    expect(
+      promptUpdates(opening, { ...sections, mcp: "" }, added)[0]!.content,
+    ).toContain(
+      `<part replaces="the MCP servers list">\nNothing applies for this part now.`,
+    );
+  });
 });
 
 describe("which servers a conversation can use", () => {

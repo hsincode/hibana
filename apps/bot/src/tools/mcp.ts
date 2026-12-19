@@ -51,6 +51,27 @@ type Listing = {
   note?: string;
 };
 
+/** What a conversation is told from its start: the servers registered for this
+ *  Discord server, with what each is for, or "" when it has none to use. The
+ *  tool definitions are the same everywhere and cannot say it, and a model that
+ *  does not know a server covers the question never asks for the list. */
+export function mcpCatalog(runtime: Runtime, guildId?: string): string {
+  if (
+    !runtime.config.toolsEnabled ||
+    runtime.guild(guildId).mcp_enabled === false
+  )
+    return "";
+  const servers = runtime.mcpServers(guildId);
+  if (!servers.length) return "";
+  return [
+    "This Discord server has these external MCP servers. When a request falls within what one of them is for, use it before searching the web or answering from memory: mcp_list_tools with its name as `server` shows its tools, and mcp_call_tool calls them. If those two tools are not loaded, find them with the tool search first.",
+    ...servers.map(({ name, description }) => {
+      const about = description.replace(/\s+/g, " ").trim();
+      return about ? `- ${name}: ${about}` : `- ${name}`;
+    }),
+  ].join("\n");
+}
+
 /** A failure whose text was written here, so it can be shown as it is. */
 class McpRefusal extends Error {}
 

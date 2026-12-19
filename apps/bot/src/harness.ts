@@ -7,6 +7,7 @@ import codex from "./tools/codex-definitions.json";
 import { collaborationNames } from "./multi-agent-policy";
 import { subagentMode } from "@hibana/shared/settings";
 import { roleCatalogText } from "./agent-roles";
+import { mcpCatalog } from "./tools/mcp";
 import { requestUserInputTool } from "./tools/questions";
 
 // Both texts are HsinCLI's multi_agent_mode_instructions.rs, unchanged. The
@@ -268,6 +269,7 @@ const POLICY_SECTIONS = [
   "context",
   "workspace",
   "skills",
+  "mcp",
 ] as const;
 const NOTE_SECTIONS = ["multi_agent_mode", "multi_agent_team", "jev"] as const;
 // How an update names a policy section: the opening message carries the
@@ -279,6 +281,7 @@ const POLICY_NAMES: Record<(typeof POLICY_SECTIONS)[number], string> = {
     "the custom instructions of the server or of the person who is speaking now",
   workspace: "the Workspace line",
   skills: "the Skills list",
+  mcp: "the MCP servers list",
 };
 // What takes a note's place once its setting is off. The mode note always has
 // a text of its own.
@@ -326,6 +329,7 @@ export async function promptSections(
       context: settings.context?.text || "",
       workspace: `Workspace: /workspace. This workspace is isolated to ${ctx.thread ? "this thread" : ctx.guildId ? "this guild" : "this DM"}. Host secrets are unavailable.`,
       skills,
+      mcp: mcpCatalog(runtime, ctx.guildId),
       multi_agent_mode: multiAgentMode,
       // Root only: children receive their role through <multi_agent_role>, and
       // forkMessages strips this block so a worker never believes it orchestrates.
@@ -346,19 +350,18 @@ export async function promptSections(
     },
   };
 }
-const skillsText = (skills?: string) => (skills ? `## Skills\n${skills}` : "");
+const HEADINGS: Record<string, string> = {
+  skills: "Skills",
+  mcp: "MCP servers",
+};
+const sectionText = (key: string, text?: string) =>
+  text && HEADINGS[key] ? `## ${HEADINGS[key]}\n${text}` : text;
 /** The messages a conversation opens with, from its system text and sections. */
 export function promptMessages(
   system: string,
   sections: PromptSections,
 ): Message[] {
-  const stable = [
-    sections.persona,
-    sections.operational,
-    sections.context,
-    sections.workspace,
-    skillsText(sections.skills),
-  ]
+  const stable = POLICY_SECTIONS.map((key) => sectionText(key, sections[key]))
     .filter(Boolean)
     .join("\n\n");
   return [
@@ -417,8 +420,7 @@ export function promptUpdates(
       // (forkMessages), after the opening message it amends.
       content: `# AGENTS.md instructions update\n<INSTRUCTIONS_UPDATE>\nParts of the AGENTS.md instructions given at the start of this conversation have changed. From this point on, each part below replaces the same part as it was given before. Every part that is not listed still applies.\n\n${policy
         .map((key) => {
-          const text =
-            key === "skills" ? skillsText(current[key]) : current[key];
+          const text = sectionText(key, current[key]);
           return `<part replaces="${POLICY_NAMES[key]}">\n${text || "Nothing applies for this part now. Disregard what was given for it before."}\n</part>`;
         })
         .join("\n\n")}\n</INSTRUCTIONS_UPDATE>`,

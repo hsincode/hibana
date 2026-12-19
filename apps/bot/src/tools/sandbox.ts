@@ -7,6 +7,7 @@ import {
   rm,
   utimes,
   realpath,
+  statfs,
 } from "node:fs/promises";
 import { resolve, relative, dirname, join } from "node:path";
 import { spawn } from "node:child_process";
@@ -258,6 +259,7 @@ export class Sandbox {
       }
   }
   async quota(root: string, additional = 0) {
+    await this.freeSpace(root, additional);
     const local = (await filesUnder(root, 100000)).reduce(
       (n, f) => n + f.bytes,
       0,
@@ -271,6 +273,25 @@ export class Sandbox {
       total + additional > this.config.workspaceMaxTotalBytes
     )
       throw new Error("Workspace storage quota exceeded");
+  }
+  /**
+   * The workspace limits count workspace files only, and can be above what the
+   * disk has free: in production a workspace filled the disk and the bot's own
+   * checkpoint saves failed (#211). Keep a floor of free space for them. This
+   * is checked before a command starts and before a write; it does not stop a
+   * running command from writing past it.
+   */
+  private async freeSpace(root: string, additional: number) {
+    const floor = this.config.workspaceMinFreeBytes;
+    if (!floor) return;
+    const disk = await statfs(root);
+    const free = Number(disk.bavail) * Number(disk.bsize);
+    if (free - additional < floor) {
+      const mb = (n: number) => Math.floor(Math.max(0, n) / 1024 ** 2);
+      throw new Error(
+        `Not enough free disk space on the server: ${mb(free)} MB free, ${mb(floor)} MB is kept free for the bot's own data`,
+      );
+    }
   }
   async run(
     ctx: Context,

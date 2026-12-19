@@ -1,10 +1,7 @@
-import { createWriteStream, type WriteStream } from "node:fs";
-import { Writable } from "node:stream";
-import { mkdir, readdir, rm, stat } from "node:fs/promises";
-import { join } from "node:path";
 import pino from "pino";
 import { loadConfig } from "./config";
 import { isClosedControllerError } from "./io";
+import { dailyLogFile } from "./log-file";
 import { Hibana } from "./bot";
 
 const config = loadConfig();
@@ -21,42 +18,15 @@ const redact = {
   censor: "[REDACTED]",
 };
 let log = pino({ level: config.logLevel, redact });
-let fileStream: WriteStream | undefined;
+let logFile: Awaited<ReturnType<typeof dailyLogFile>> | undefined;
 if (config.logDir) {
-  await mkdir(config.logDir, { recursive: true, mode: 0o700 });
-  const prune = async () => {
-    for (const name of await readdir(config.logDir)) {
-      if (!/^hibana-\d{4}-\d{2}-\d{2}\.log$/.test(name)) continue;
-      const path = join(config.logDir, name);
-      if (Date.now() - (await stat(path)).mtimeMs > 14 * 86400000)
-        await rm(path);
-    }
-  };
-  await prune();
-  let day = "";
-  const destination = new Writable({
-    write(chunk, encoding, callback) {
-      const today = new Date().toISOString().slice(0, 10);
-      if (today !== day) {
-        fileStream?.end();
-        day = today;
-        fileStream = createWriteStream(
-          join(config.logDir, `hibana-${day}.log`),
-          { flags: "a", mode: 0o600 },
-        );
-        fileStream.on("error", (error) =>
-          process.stderr.write(`Log write failed: ${error.message}\n`),
-        );
-        void prune().catch((error) =>
-          process.stderr.write(`Log retention failed: ${String(error)}\n`),
-        );
-      }
-      fileStream!.write(chunk, encoding, callback);
-    },
-  });
+  logFile = await dailyLogFile(config.logDir);
   log = pino(
     { level: config.logLevel, redact },
-    pino.multistream([{ stream: process.stdout }, { stream: destination }]),
+    pino.multistream([
+      { stream: process.stdout },
+      { stream: logFile.destination },
+    ]),
   );
 }
 if (process.argv.includes("--check")) {
@@ -77,7 +47,7 @@ const close = async () => {
   await bot.close();
   clearTimeout(timeout);
   log.flush();
-  fileStream?.end();
+  logFile?.end();
 };
 process.once("SIGINT", () => void close());
 process.once("SIGTERM", () => void close());

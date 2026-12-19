@@ -139,7 +139,7 @@ function registry(extra: NodeJS.ProcessEnv = {}, fake: Fake = {}) {
     };
   }) as never;
   // The external MCP server is a network call; nothing here may make one.
-  tools.web.remote = (async () => ({ tools: [] })) as never;
+  tools.mcp.run = (async () => ({ tools: [] })) as never;
   return {
     runtime,
     discord,

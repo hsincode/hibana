@@ -38,6 +38,10 @@ export type WebEnv = {
   commit: string | null;
 };
 
+/** Stands in for `WEB_SESSION_SECRET` in development. It is in this public
+ *  repository, so nothing may be encrypted with it. */
+export const DEV_SESSION_SECRET = "dev-session-secret-change-me";
+
 function req(name: string, fallback?: string): string {
   const v = (process.env[name] ?? fallback ?? "").trim();
   if (!v) throw new Error(`${name} is required`);
@@ -70,7 +74,7 @@ export function loadEnv(): WebEnv {
     discordClientSecret: opt("DISCORD_CLIENT_SECRET", ""),
     publicBaseUrl,
     frontendOrigin: opt("FRONTEND_ORIGIN", publicBaseUrl),
-    sessionSecret: req("WEB_SESSION_SECRET", "dev-session-secret-change-me"),
+    sessionSecret: req("WEB_SESSION_SECRET", DEV_SESSION_SECRET),
     bind: opt("WEB_BIND", "127.0.0.1:3000"),
     databaseUrl:
       (process.env.DATABASE_URL ?? process.env.POSTGRES_URL ?? "").trim() ||

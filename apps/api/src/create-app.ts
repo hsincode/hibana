@@ -64,7 +64,12 @@ import {
   workspaceExportAckSchema,
   workspaceExportRequestSchema,
 } from "@hibana/shared/exports";
+import {
+  mcpServerCreateSchema,
+  mcpServerPatchSchema,
+} from "@hibana/shared/mcp";
 import { cookieCrossOrigin, type WebEnv } from "./env";
+import { McpServerError, McpServers } from "./mcp-servers";
 import { randomUrlSafe, s256Challenge } from "./pkce";
 import {
   parseSnapshotEtag,
@@ -142,6 +147,7 @@ async function loadSnapshot(
   hub: SnapshotHub,
   knownVersion: number,
   adminIds: string[],
+  mcpServers: McpServers,
   chatgpt?: ChatgptAccounts,
 ): Promise<CachedSnapshot> {
   const cached = hub.get();
@@ -183,6 +189,7 @@ async function loadSnapshot(
     .filter((c) => c.result === null)
     .sort((a, b) => a.id - b.id);
   const schedules = await store.allSchedules();
+  const mcp_servers = await mcpServers.snapshot();
   const versionAfter = await store.version();
   const body: CachedSnapshot = {
     version: versionAfter,
@@ -199,6 +206,7 @@ async function loadSnapshot(
     skill_commands,
     workspace_export_commands,
     schedules,
+    mcp_servers,
     chatgpt_available: (await chatgpt?.available()) ?? false,
   };
   // Skip caching a torn read: a write between the loads and versionAfter
@@ -310,6 +318,7 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
     env.sessionSecret,
     hooks.chatgptFetch,
   );
+  const mcpServers = new McpServers(store, env.sessionSecret);
   const now = hooks.now ?? Date.now;
   const costReport = new CostReport(
     env.anthropicAdminKey,
@@ -368,6 +377,24 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
   const publish = async () => {
     hub.invalidate();
     hub.notify(await store.version());
+  };
+
+  const refuseMcpChange = async (
+    cookie: unknown,
+    set: { status?: number | string; headers: Record<string, unknown> },
+  ) => {
+    set.headers["cache-control"] = "no-store";
+    const s = await requireSession(cookieSid(cookie as never));
+    if (s && canManageAppSettings(s.role)) return null;
+    set.status = s ? 403 : 401;
+    return { error: s ? "forbidden" : "unauthorized" };
+  };
+  const mcpSaved = async () => {
+    await publish();
+    return {
+      servers: await mcpServers.views(),
+      snapshot_version: await store.version(),
+    };
   };
 
   /**
@@ -463,7 +490,11 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
           set.status = 404;
           return { error: "not found" };
         }
-        if (error instanceof ChatgptError || error instanceof CostReportError) {
+        if (
+          error instanceof ChatgptError ||
+          error instanceof CostReportError ||
+          error instanceof McpServerError
+        ) {
           set.status = error.status;
           return { error: error.message };
         }
@@ -1135,6 +1166,7 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
           hub,
           version,
           env.adminIds,
+          mcpServers,
           chatgpt,
         );
         return new Response(JSON.stringify(body), {
@@ -1444,6 +1476,78 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
         await publish();
         return { settings: next, version: await store.version() };
       })
+      // The external MCP servers besides `mcp_url` (docs/mcp.md). Those who may
+      // change the app settings change these; anyone else signed in is shown
+      // the names and descriptions only. A key goes in and never comes out: no
+      // answer has it, and only the editors are told whether there is one.
+      .get("/api/mcp-servers", async ({ cookie, set }) => {
+        set.headers["cache-control"] = "no-store";
+        const s = await requireSession(cookieSid(cookie as never));
+        if (!s) {
+          set.status = 401;
+          return { error: "unauthorized" };
+        }
+        if (!canManageAppSettings(s.role))
+          return { servers: await mcpServers.summaries(), can_edit: false };
+        return {
+          servers: await mcpServers.views(),
+          can_edit: true,
+          token_problem: mcpServers.tokenProblem,
+        };
+      })
+      .post("/api/mcp-servers", async ({ cookie, set, body }) => {
+        const refused = await refuseMcpChange(cookie, set);
+        if (refused) return refused;
+        const parsed = mcpServerCreateSchema.safeParse(body);
+        if (!parsed.success) {
+          set.status = 400;
+          return {
+            error: parsed.error.issues.map((i) => i.message).join("; "),
+          };
+        }
+        await mcpServers.create(parsed.data);
+        return mcpSaved();
+      })
+      .patch(
+        "/api/mcp-servers/:name",
+        async ({ cookie, set, params, body }) => {
+          const refused = await refuseMcpChange(cookie, set);
+          if (refused) return refused;
+          const parsed = mcpServerPatchSchema.safeParse(body);
+          if (!parsed.success) {
+            set.status = 400;
+            return {
+              error: parsed.error.issues.map((i) => i.message).join("; "),
+            };
+          }
+          await mcpServers.update(params.name, parsed.data);
+          return mcpSaved();
+        },
+      )
+      .delete("/api/mcp-servers/:name", async ({ cookie, set, params }) => {
+        const refused = await refuseMcpChange(cookie, set);
+        if (refused) return refused;
+        await mcpServers.remove(params.name);
+        return mcpSaved();
+      })
+      // Asked by the bot right before it connects, so the key stays out of the
+      // snapshot, which the bot keeps on its disk.
+      .post(
+        "/internal/mcp-servers/:name/credential",
+        async ({ headers, set, params, body }) => {
+          set.headers["cache-control"] = "no-store";
+          if (!requireInternal(headers.authorization)) {
+            set.status = 401;
+            return { error: "unauthorized" };
+          }
+          const raw = (body ?? {}) as { guild_id?: unknown; url?: unknown };
+          return mcpServers.credential(
+            params.name,
+            String(raw.guild_id ?? ""),
+            String(raw.url ?? ""),
+          );
+        },
+      )
       .get("/api/blocked", async ({ cookie, set }) => {
         const s = await requireSession(cookieSid(cookie as never));
         if (!s) {

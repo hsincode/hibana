@@ -35,6 +35,10 @@ export type CachedSnapshot = {
   /** The settings that are one for every server and DM (#161). Dashboard and
    *  the bot's commands are the writers (`app_settings` meta). */
   app_settings: import("@hibana/shared/settings").AppSettings;
+  /** The enabled external MCP servers, without their keys: the bot writes its
+   *  snapshot to disk. Dashboard is the writer (`mcp_servers` meta); PUT must
+   *  not replace this. */
+  mcp_servers: import("@hibana/shared/mcp").McpSnapshotServer[];
   /** Dashboard pin/unpin/month-extend waiting for the bot. */
   artifact_commands: {
     id: number;

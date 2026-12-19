@@ -73,6 +73,7 @@ export const APP_SETTINGS: { label: string; row: string }[] = [
   { label: "スレッドの要約", row: "a-compaction" },
   { label: "要約を始める大きさ", row: "a-compaction-tokens" },
   { label: "MCP サーバー URL", row: "a-mcp-url" },
+  { label: "登録した MCP サーバー", row: "a-mcp-servers" },
   { label: "voice-mode", row: "a-voice" },
   { label: "filler removal", row: "a-filler" },
 ];

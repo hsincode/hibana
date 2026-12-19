@@ -962,7 +962,7 @@ test("Jev candidates inherit parent integrations and recheck settings before exe
       expect(description()).not.toContain(`"name":"${name}"`);
     }
     let calls = 0;
-    f.registry.web.remote = async (name, args, c) => {
+    f.registry.mcp.run = async (name, args, c) => {
       expect(name).toBe("mcp_call_tool");
       expect(args).toEqual({ name: "fixture_tool", arguments: { value: 42 } });
       expect(c.guildId).toBe(ctx.guildId);
@@ -1016,7 +1016,7 @@ test("browser screenshots reach the parent before dependent actions and delivery
     return { exit_code: 0, stdout: "screen.png", stderr: "", truncated: false };
   };
   // Simulate the external delivery boundary without sending a Discord message.
-  f.registry.web.remote = async (_name, _args, c) => {
+  f.registry.mcp.run = async (_name, _args, c) => {
     c.delivered = true;
     return { content: [] };
   };

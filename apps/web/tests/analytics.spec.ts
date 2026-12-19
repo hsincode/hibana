@@ -182,6 +182,8 @@ async function mockApi(
           can_edit: true,
         },
       });
+    if (url.pathname === "/api/mcp-servers")
+      return route.fulfill({ json: { servers: [], can_edit: false } });
     if (url.pathname === "/api/budget-fallback") {
       if (route.request().method() === "PUT") {
         const { threshold_usd, ...fallback } = route.request().postDataJSON();

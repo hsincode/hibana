@@ -119,7 +119,9 @@ async function mockApi(page: Page, retainSettings = false, canEdit?: boolean) {
         defaults: emptyAppSettings(),
         can_edit: true,
       };
-    } else if (path === "/api/budget-fallback")
+    } else if (path === "/api/mcp-servers")
+      data = { servers: [], can_edit: true, token_problem: null };
+    else if (path === "/api/budget-fallback")
       data = {
         fallback: { preset: "claude", effort: "high" },
         threshold_usd: 10,

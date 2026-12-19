@@ -250,6 +250,14 @@ cost report に載らない進行中の日（UTC）は、APIの `GET /api/analyt
 - 手元のテスト（`apps/api/src/budget.test.ts`、`apps/bot/src/__tests__/budget-fallback.test.ts`、`apps/bot/src/__tests__/sync.test.ts`、`packages/shared/src/__tests__/budget.test.ts`、`apps/web/tests/analytics.spec.ts`）だけです。Anthropic の応答は代用です。設定の書き換えは、メモリの DB（`MemoryStore`）でだけ確かめています
 - 未確認: 実際の Admin API での判定、本番（Vercel・VPS）での切り替え、フォールバックで動いたターンの実際の応答（Anthropic 以外のフォールバックを含む）、本番の DB（Supabase）に閾値を保存して読み直すこと、本番の DB での `compareMeta` による 1 回だけの書き換え、本番の印 `"true"` を請求月に書き直すこと、実際の cost report が前日の分を載せるまでの時間
 
+## 外部 MCP の合鍵
+
+ダッシュボードで登録する外部 MCP サーバー（[mcp.md](mcp.md)）の合鍵は、設定 API が暗号化して DB に保存します。暗号化の鍵は、APIのVercelプロジェクト（`hibana-api`）にある `WEB_SESSION_SECRET` から導くので、追加の設定は要りません。
+
+- `WEB_SESSION_SECRET` を入れ替えるか失うと、保存済みの合鍵は復号できなくなり、画面に「合鍵を読み出せません」と出ます。登録ごとに入れ直します
+- DBのバックアップだけでは合鍵を復元できません
+- botは合鍵を使うたびにAPIから取ります。APIが止まっている間、合鍵つきのサーバーは使えません
+
 ## 会話履歴と Auto Routing の経路の保存（2026-10-10）
 
 bot は、会話履歴と Auto Routing の経路を `/var/lib/hibana/conversations.db`（SQLite）に保存します（[#59](https://github.com/hsincode/hibana/issues/59)、[ADR-0008](adr/0008-keep-conversations-across-restarts.md)）。デプロイなどで bot が再起動しても、会話は続きから始まり、Auto Routing のチャンネルは同じモデルと effort を使います。以前はどちらもプロセスのメモリにしかなく、再起動のたびに消えていました。

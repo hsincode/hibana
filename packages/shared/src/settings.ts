@@ -228,7 +228,7 @@ function dedupeTriggers(words: string[]): string[] {
 
 export const DEFAULT_MCP_URL = "https://ww.hsincode.com/api/mcp";
 
-const mcpUrlSchema = z
+export const mcpUrlSchema = z
   .string()
   .trim()
   .max(2048)

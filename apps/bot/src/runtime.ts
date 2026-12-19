@@ -39,6 +39,10 @@ import {
   parseBudgetFallback,
   type BudgetFallback,
 } from "@hibana/shared/budget";
+import {
+  mcpSnapshotServerSchema,
+  type McpSnapshotServer,
+} from "@hibana/shared/mcp";
 import type { Config, Selection } from "./config";
 import { atomicJson, readJson, Serial } from "./io";
 import { ultracodeActive, workflowsEnabled } from "./ultracode";
@@ -86,6 +90,10 @@ export type Snapshot = {
   /** Scheduled actions per server (定時アクション). The dashboard writes
    *  them; absent before the API served any. Checked again where they run. */
   schedules?: Record<string, unknown>;
+  /** The external MCP servers registered on the dashboard (docs/mcp.md);
+   *  absent before the API served any. This object is written to disk, so a
+   *  server's key is not in it: see `mcpCredential`. Read with `mcpServers`. */
+  mcp_servers?: unknown;
 };
 /** What the settings API last said about this month's budget (#89). */
 export type BudgetState = {
@@ -588,6 +596,37 @@ export class Runtime {
         await this.persist();
       }
     });
+  }
+  /** The registered MCP servers this Discord server may use. A direct message
+   *  has none: a server is granted to Discord servers only. */
+  mcpServers(guildId: string | undefined): McpSnapshotServer[] {
+    const list = this.snapshot.mcp_servers;
+    if (!guildId || !Array.isArray(list)) return [];
+    return list.flatMap((raw) => {
+      const server = mcpSnapshotServerSchema.safeParse(raw);
+      return server.success && server.data.guild_ids.includes(guildId)
+        ? [server.data]
+        : [];
+    });
+  }
+  /** Asks the settings API for one server's key. The caller keeps it for the
+   *  one connection; it is never stored, on disk or in the snapshot. */
+  async mcpCredential(
+    server: { name: string; url: string },
+    guildId: string,
+    signal?: AbortSignal,
+  ): Promise<string | null> {
+    if (!this.config.webApiUrl || !this.config.internalToken)
+      throw new Error("MCP credentials require the settings API");
+    const { token } = (await this.remote(
+      `/internal/mcp-servers/${encodeURIComponent(server.name)}/credential`,
+      "POST",
+      { guild_id: guildId, url: server.url },
+      signal,
+    )) as { token?: unknown };
+    if (token !== null && typeof token !== "string")
+      throw new Error("Invalid MCP credential");
+    return token;
   }
   async persist() {
     if (this.config.statePath)

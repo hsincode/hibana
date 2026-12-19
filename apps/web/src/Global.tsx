@@ -9,6 +9,7 @@ import {
 import { api, type AppSettingsResponse } from "./api";
 import { BudgetFallbackPanel } from "./BudgetFallback";
 import { Select } from "./controls";
+import { McpServersPanel } from "./McpServers";
 import { Row, SaveMarksContext, useReportSave, useRowTarget } from "./save";
 import {
   useOptimisticPatch,
@@ -283,7 +284,7 @@ function AppSections({
       <Section
         id="mcp"
         title="MCP"
-        desc="外部 MCP を使うかどうかは、サーバーごとに「ツールと挙動」で切り替えます。"
+        desc="すべてのサーバーと DM で使う外部 MCP です。使うかどうかは、サーバーごとに「ツールと挙動」で切り替えます。"
       >
         <div className="rows">
           <Row
@@ -319,6 +320,8 @@ function AppSections({
           </Row>
         </div>
       </Section>
+
+      <McpServersPanel />
 
       <Section id="voice" title="通話・録音">
         <div className="rows">

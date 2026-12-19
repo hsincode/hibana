@@ -291,7 +291,7 @@ function AppSections({
             k="a-mcp-url"
             name="MCP サーバー URL"
             htmlFor="a-mcp-url-in"
-            hint="入力欄からフォーカスを外した時点で保存されます。空にすると既定に戻します。"
+            hint="入力欄からフォーカスを外した時点で保存されます。空にすると、共通の MCP を使いません。"
           >
             <input
               className="input mono"
@@ -299,7 +299,7 @@ function AppSections({
               type="url"
               spellCheck={false}
               maxLength={2048}
-              placeholder={defaults.mcp_url}
+              placeholder="使わないなら空のまま"
               defaultValue={s.mcp_url}
               onBlur={(e) => {
                 if (!e.target.validity.valid) {
@@ -307,13 +307,6 @@ function AppSections({
                   return;
                 }
                 const next = e.target.value.trim();
-                if (!next) {
-                  // 既定に戻す。表示も既定の URL にそろえる。
-                  e.target.value = defaults.mcp_url;
-                  if (s.mcp_url !== defaults.mcp_url)
-                    patch({ mcp_url: null }, "a-mcp-url");
-                  return;
-                }
                 if (next !== s.mcp_url) patch({ mcp_url: next }, "a-mcp-url");
               }}
             />

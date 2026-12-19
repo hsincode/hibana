@@ -13,9 +13,9 @@ import type { Runtime } from "../runtime";
 import type { Context, Json } from "../types";
 import type { Sandbox } from "./sandbox";
 
-// `mcp_list_tools` and `mcp_call_tool` (docs/mcp.md): the one server of
-// `mcp_url`, which every Discord server and DM has, and the servers registered
-// on the dashboard, each for the Discord servers listed for it.
+// `mcp_list_tools` and `mcp_call_tool` (docs/mcp.md): the server of `mcp_url`,
+// if one is set, which every Discord server and DM has, and the servers
+// registered on the dashboard, each for the Discord servers listed for it.
 
 const REQUEST_TIMEOUT = 60_000;
 /** One of several: a server that hangs must not hold up the list of the others. */
@@ -206,31 +206,32 @@ export class McpTools {
     if (name === "mcp_call_tool") return this.call(a, ctx);
     if (a.server !== undefined)
       return { servers: [await this.list(this.target(a.server, ctx), ctx)] };
+    const shared = this.shared();
     const registered = this.registered(ctx);
-    if (!registered.length) {
-      const { tools } = await this.list(this.fallback(), ctx, REQUEST_TIMEOUT);
+    if (shared && !registered.length) {
+      const { tools } = await this.list(shared, ctx, REQUEST_TIMEOUT);
       return { tools };
     }
     const servers = await Promise.all(
-      [this.fallback(), ...registered].map((target): Promise<Listing> =>
-        this.list(target, ctx).catch((error: Error) => ({
-          server: target.name,
-          description: target.description,
-          error: error.message,
-        })),
+      [...(shared ? [shared] : []), ...registered].map(
+        (target): Promise<Listing> =>
+          this.list(target, ctx).catch((error: Error) => ({
+            server: target.name,
+            description: target.description,
+            error: error.message,
+          })),
       ),
     );
     ctx.signal?.throwIfAborted();
     return fit(servers);
   }
 
-  /** The server of `mcp_url`, the only one before others could be registered. */
-  private fallback(): Target {
-    return {
-      name: MCP_DEFAULT_SERVER,
-      url: this.runtime.app().mcp_url,
-      registered: false,
-    };
+  /** The server of `mcp_url`, or undefined while that setting is empty. */
+  private shared(): Target | undefined {
+    const url = this.runtime.app().mcp_url;
+    return url
+      ? { name: MCP_DEFAULT_SERVER, url, registered: false }
+      : undefined;
   }
   private registered(ctx: Context): Target[] {
     return this.runtime
@@ -244,9 +245,14 @@ export class McpTools {
       }));
   }
   private target(name: unknown, ctx: Context): Target {
-    if (name === undefined || name === MCP_DEFAULT_SERVER)
-      return this.fallback();
-    const found = this.registered(ctx).find((s) => s.name === name);
+    const found =
+      name === undefined || name === MCP_DEFAULT_SERVER
+        ? this.shared()
+        : this.registered(ctx).find((s) => s.name === name);
+    if (!found && name === undefined)
+      throw new Error(
+        "There is no default MCP server. Pass `server` with a name from mcp_list_tools.",
+      );
     // The same answer for one that does not exist and one that is another
     // Discord server's.
     if (!found)

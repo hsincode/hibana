@@ -482,9 +482,7 @@ test("MCP on/off saves on the server's page and the endpoint on 全体の設定 
     const input = page.getByRole("textbox", { name: "MCP サーバー URL" });
     // The mock keeps what the first width saved, as the API would.
     await expect(input).toHaveValue(
-      width === 1440
-        ? "https://ww.hsincode.com/api/mcp"
-        : "https://example.com/mcp-1440",
+      width === 1440 ? "" : "https://example.com/mcp-1440",
     );
     await input.fill(`https://example.com/mcp-${width}`);
     await input.press("Tab");
@@ -507,6 +505,15 @@ test("MCP on/off saves on the server's page and the endpoint on 全体の設定 
       fullPage: true,
       animations: "disabled",
     });
+    if (width === 390) {
+      // Emptied, no MCP server is shared by every server and DM.
+      await input.fill("");
+      await input.press("Tab");
+      await expect
+        .poll(() => writes.at(-1)?.body)
+        .toMatchObject({ mcp_url: "" });
+      await expect(input).toHaveValue("");
+    }
   }
 });
 

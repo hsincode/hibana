@@ -2,7 +2,7 @@ import { z } from "zod";
 import { mcpUrlSchema } from "./settings";
 
 // External MCP servers registered on the dashboard's 全体の設定 page, next to
-// the one `mcp_url` every server and DM has (#161). Each is limited to the
+// the one of `mcp_url`, if set, that every server and DM has (#161). Each is limited to the
 // Discord servers listed for it, and may have a key sent as a Bearer token.
 // See docs/mcp.md.
 

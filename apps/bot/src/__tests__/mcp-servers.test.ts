@@ -203,6 +203,24 @@ describe("which servers a conversation can use", () => {
     );
   });
 
+  test("without a shared server only the registered ones are there, and none in a DM", async () => {
+    const content = [{ type: "text", text: "found" }];
+    const f = await fixture({
+      "notes.example.com": { call: () => ({ result: { content } }) },
+    });
+    f.runtime.snapshot.app_settings = { ...f.runtime.app(), mcp_url: "" };
+    const { servers } = (await f.list()) as { servers: Json[] };
+    expect(servers.map((s) => s.server)).toEqual(["notes"]);
+    expect((await f.call()).content).toEqual(content);
+    expect(await failure(f.call({ server: undefined }))).toContain(
+      "There is no default MCP server",
+    );
+    expect(await failure(f.call({ server: "default" }))).toContain(
+      'No MCP server named "default"',
+    );
+    expect(await f.list(ctx({ guildId: undefined }))).toEqual({ servers: [] });
+  });
+
   test("every server is listed by name, and one that is down does not hide the others", async () => {
     const f = await fixture(
       {

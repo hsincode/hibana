@@ -226,8 +226,6 @@ function dedupeTriggers(words: string[]): string[] {
   return out;
 }
 
-export const DEFAULT_MCP_URL = "https://ww.hsincode.com/api/mcp";
-
 export const mcpUrlSchema = z
   .string()
   .trim()
@@ -458,6 +456,9 @@ export type AppSettings = {
   mcp_url: string;
 };
 
+/** Empty: no MCP server is shared by every server and DM. */
+const sharedMcpUrlSchema = z.literal("").or(mcpUrlSchema);
+
 /** null in a PATCH returns the field to its default. */
 export const appSettingsPatchSchema = z
   .object({
@@ -469,7 +470,7 @@ export const appSettingsPatchSchema = z
     thread_compaction_tokens: threadCompactionTokensSchema.nullable(),
     voice_mode: z.enum(["stt", "s2s"]),
     filler_removal: z.boolean(),
-    mcp_url: mcpUrlSchema.nullable(),
+    mcp_url: sharedMcpUrlSchema.nullable(),
   })
   .partial()
   .strict();
@@ -484,7 +485,7 @@ const appFieldSchemas = {
   thread_compaction_tokens: threadCompactionTokensSchema,
   voice_mode: z.enum(["stt", "s2s"]),
   filler_removal: z.boolean(),
-  mcp_url: mcpUrlSchema,
+  mcp_url: sharedMcpUrlSchema,
 } satisfies Record<AppSettingKey, z.ZodType>;
 
 /** The defaults without any environment: those of a server row before #161. */
@@ -496,7 +497,7 @@ export const emptyAppSettings = (): AppSettings => ({
   thread_compaction_tokens: DEFAULT_THREAD_COMPACTION_TOKENS,
   voice_mode: "stt",
   filler_removal: true,
-  mcp_url: DEFAULT_MCP_URL,
+  mcp_url: "",
 });
 
 /**

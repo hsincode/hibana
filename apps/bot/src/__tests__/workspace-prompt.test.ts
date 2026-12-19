@@ -231,6 +231,31 @@ describe("the context block", () => {
     ).toBe(server);
   });
 
+  test("names the MCP servers registered for the server, and only there", async () => {
+    const runtime = new Runtime(loadConfig(env()));
+    runtime.snapshot.mcp_servers = [
+      {
+        name: "notes",
+        description: "Searches the notes",
+        url: "https://notes.example.com/mcp",
+        guild_ids: ["100000000000000001"],
+        has_token: true,
+      },
+    ];
+    const block = await workspaceContextBlock(
+      runtime,
+      context({ guildId: "100000000000000001" }),
+    );
+    expect(block).toMatch(
+      /<\/place>\n<mcp_servers>\n[^<]*\n- notes: Searches the notes\n<\/mcp_servers>\n<\/hibana_context>$/,
+    );
+    expect(block).not.toContain("example.com");
+    for (const other of [context(), context({ guildId: "1" })])
+      expect(await workspaceContextBlock(runtime, other)).not.toContain(
+        "mcp_servers",
+      );
+  });
+
   test("takes the persona from the deployment's file", async () => {
     const file = join(dir, "persona.md");
     await writeFile(file, "\nYou are Kagari.\n");

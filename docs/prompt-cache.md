@@ -72,7 +72,7 @@ Anthropic のプロバイダー（`anthropic`、Claude Max）へのリクエス�
 
 仕組み（`apps/bot/src/harness.ts` の `promptSections`・`promptMessages`・`promptUpdates`、`apps/bot/src/bot.ts`）:
 
-- 冒頭の設定を節に分ける。ポリシーの節は `persona`（ペルソナ）・`operational`（運用プロンプト）・`context`（個人またはサーバーのコンテキスト）・`workspace`（Workspace の行）・`skills`（スキル一覧）。メモの節は `multi_agent_mode`・`multi_agent_team`・`jev`
+- 冒頭の設定を節に分ける。ポリシーの節は `persona`（ペルソナ）・`operational`（運用プロンプト）・`context`（個人またはサーバーのコンテキスト）・`workspace`（Workspace の行）・`skills`（スキル一覧）・`mcp`（登録した MCP サーバーの名前と説明）。メモの節は `multi_agent_mode`・`multi_agent_team`・`jev`
 - 会話の最初のターンの節を、会話と一緒に保存する（`conversations.db` の `history_channels.opening`）。以後のターンは、保存した節から冒頭を作る
 - そのターンの設定と違う節があれば、その節の今の内容を、ユーザーのメッセージの後ろに足す。ポリシーの節はまとめて 1 つの user メッセージ（`# AGENTS.md instructions update`）、メモの節は 1 つずつ、履歴に残る developer のメモ。足したメッセージは、そのターンと一緒に履歴に残る
 - どの節が今どの内容かは、保存した節と、履歴に残っている変更のメッセージから決める。同じ設定が続く間は何も足さない。要約や切り詰めで変更のメッセージが履歴から消えたら、次のターンでもう一度足す

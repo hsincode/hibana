@@ -160,9 +160,10 @@ describe("authz", () => {
       }),
     );
     const restored = (await reset.json()) as { settings: { mcp_url: string } };
-    expect(restored.settings.mcp_url).toEqual(
-      "https://ww.hsincode.com/api/mcp",
-    );
+    expect(restored.settings.mcp_url).toBe("");
+    expect(appSettingsPatchSchema.parse({ mcp_url: "" })).toEqual({
+      mcp_url: "",
+    });
     for (const mcp_url of [
       "invalid",
       "http://example.com/mcp",

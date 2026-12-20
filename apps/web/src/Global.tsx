@@ -124,6 +124,14 @@ export function GlobalSettingsPage() {
   );
 }
 
+/**
+ * Enter でも確定する。フォーカスを外すだけで、保存は `onBlur` に任せる
+ * （保存の道を 1 つにして、二重に送らない）。変換を確定する Enter は除く。
+ */
+function blurOnEnter(e: React.KeyboardEvent<HTMLInputElement>) {
+  if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur();
+}
+
 function secsHint(v: number | null | undefined): string {
   if (v == null) return "秒数を指定してください。";
   const h = Math.floor(v / 3600);
@@ -147,7 +155,7 @@ function AppSections({
   defaults: AppSettings;
   patch: PatchFn;
 }) {
-  /** 数値はフォーカスを外した時点で保存する。値が変わっていなければ何も送らない。 */
+  /** 数値は Enter を押すか、フォーカスを外した時点で保存する。値が変わっていなければ何も送らない。 */
   const saveNumber = (
     input: HTMLInputElement,
     field:
@@ -168,7 +176,7 @@ function AppSections({
       <Section
         id="tuning"
         title="Temperature / Exa / スレッド履歴"
-        desc="数値は入力欄からフォーカスを外した時点で保存されます。"
+        desc="数値は、Enter を押すか、入力欄の外を押した時点で保存されます。"
       >
         <div className="rows">
           <Row
@@ -187,6 +195,7 @@ function AppSections({
               max={2}
               step={0.05}
               defaultValue={s.temperature}
+              onKeyDown={blurOnEnter}
               onBlur={(e) =>
                 saveNumber(e.target, "temperature", "a-temperature")
               }
@@ -225,6 +234,7 @@ function AppSections({
               min={0}
               step={60}
               defaultValue={s.thread_history_max_age_secs}
+              onKeyDown={blurOnEnter}
               onBlur={(e) =>
                 saveNumber(e.target, "thread_history_max_age_secs", "a-history")
               }
@@ -269,6 +279,7 @@ function AppSections({
               step={1000}
               disabled={s.thread_compaction === "off"}
               defaultValue={s.thread_compaction_tokens}
+              onKeyDown={blurOnEnter}
               onBlur={(e) =>
                 saveNumber(
                   e.target,
@@ -291,7 +302,7 @@ function AppSections({
             k="a-mcp-url"
             name="MCP サーバー URL"
             htmlFor="a-mcp-url-in"
-            hint="入力欄からフォーカスを外した時点で保存されます。空にすると、共通の MCP を使いません。"
+            hint="Enter を押すか、入力欄の外を押した時点で保存されます。空にすると、共通の MCP を使いません。"
           >
             <input
               className="input mono"
@@ -301,6 +312,7 @@ function AppSections({
               maxLength={2048}
               placeholder="使わないなら空のまま"
               defaultValue={s.mcp_url}
+              onKeyDown={blurOnEnter}
               onBlur={(e) => {
                 if (!e.target.validity.valid) {
                   e.target.reportValidity();

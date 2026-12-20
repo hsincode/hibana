@@ -517,6 +517,46 @@ test("MCP on/off saves on the server's page and the endpoint on 全体の設定 
   }
 });
 
+test("全体の設定 saves a typed value on Enter, once (#218)", async ({
+  page,
+}) => {
+  const writes = await mockApi(page);
+  await page.goto("/settings");
+  const sent = () => writes.filter((w) => w.path === "/api/app-settings");
+  for (const [field, value, body] of [
+    ["temperature", "1.2", { temperature: 1.2 }],
+    ["スレッド履歴の保持（秒）", "7200", { thread_history_max_age_secs: 7200 }],
+    [
+      "要約を始める大きさ（トークン）",
+      "50000",
+      { thread_compaction_tokens: 50000 },
+    ],
+    [
+      "MCP サーバー URL",
+      "https://example.com/mcp",
+      { mcp_url: "https://example.com/mcp" },
+    ],
+    ["MCP サーバー URL", "", { mcp_url: "" }],
+  ] as const) {
+    const before = sent().length;
+    const input = page.getByLabel(field, { exact: true });
+    await input.fill(value);
+    await input.press("Enter");
+    await expect.poll(() => sent().at(-1)?.body).toEqual(body);
+    // Leaving the field afterwards sends nothing more.
+    await input.focus();
+    await input.press("Tab");
+    expect(sent()).toHaveLength(before + 1);
+  }
+  // A value the field refuses is not sent, and the field says why.
+  const url = page.getByRole("textbox", { name: "MCP サーバー URL" });
+  const before = sent().length;
+  await url.fill("not a url");
+  await url.press("Enter");
+  await expect(url).toBeFocused();
+  expect(sent()).toHaveLength(before);
+});
+
 test("全体の設定 shows a member below Moderator the values without letting them change any (#161)", async ({
   page,
 }) => {

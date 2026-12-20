@@ -12,7 +12,7 @@ import { Icon } from "./ui";
 
 /* ============================================================
    保存の見せ方
-   成功はトーストにしない。変えた行の右端の印と、上部バーの保存状態で伝える。
+   成功はトーストにしない。変えた行の右端の印と、ヘッダーの保存状態で伝える。
    失敗だけは、理由を読めるようトーストも出す（呼び出し側）。
    ============================================================ */
 
@@ -24,13 +24,13 @@ export type Mark = "saving" | "saved" | "failed";
  */
 export type Pulse = { n: number; failed: boolean };
 
-/* ---------- 上部バーの保存状態 ---------- */
-/** null は「このページに自動保存は無い」。上部バーは何も出さない。 */
+/* ---------- ヘッダーの保存状態 ---------- */
+/** null は「このページに自動保存は無い」。ヘッダーは何も出さない。 */
 export const SaveStatusContext = createContext<
   (state: SaveState | null) => void
 >(() => {});
 
-/** ページの保存状態を上部バーへ届ける。ページを離れたら表示を消す。 */
+/** ページの保存状態をヘッダーへ届ける。ページを離れたら表示を消す。 */
 export function useReportSave(state: SaveState | null): void {
   const report = useContext(SaveStatusContext);
   useEffect(() => {
@@ -76,7 +76,7 @@ export function SaveStatus({
   ) {
     return (
       <div className="save-state is-saved" role="status">
-        {/* 反映のたびに key を替えて、火花を 1 回散らす（.spark） */}
+        {/* 反映のたびに key を替えて、輪を 1 回広げる（.spark） */}
         <span
           key={botSync.seq}
           className="save-glyph spark"
@@ -109,7 +109,7 @@ export function SaveStatus({
       className={`save-state${state === "idle" ? "" : ` is-${state}`}`}
       role="status"
     >
-      {/* 保存できたときは、印から火花が 1 回散る（.spark） */}
+      {/* 保存できたときは、印から輪が 1 回広がる（.spark） */}
       <span
         className={`save-glyph${state === "saved" ? " spark" : ""}`}
         aria-hidden="true"
@@ -143,7 +143,7 @@ export function RowMark({ k }: { k: string }) {
     <div className="row-mark">
       {mark && (
         <>
-          {/* 保存できた印からは、火花が 1 回散る（.spark） */}
+          {/* 保存できた印からは、輪が 1 回広がる（.spark） */}
           <span
             className={`m is-${mark}${mark === "saved" ? " spark" : ""}`}
             title={MARK_TEXT[mark]}
@@ -151,7 +151,7 @@ export function RowMark({ k }: { k: string }) {
             {mark === "saved" && <Icon.check size={14} />}
             {mark === "failed" && <Icon.close size={14} />}
           </span>
-          {/* 読み上げは上部バーの保存状態（role="status"）が担う。ここは印の代わりの文字だけ。 */}
+          {/* 読み上げはヘッダーの保存状態（role="status"）が担う。ここは印の代わりの文字だけ。 */}
           <span className="sr">{MARK_TEXT[mark]}</span>
         </>
       )}

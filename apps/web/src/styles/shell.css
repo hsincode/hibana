@@ -1,94 +1,128 @@
-/* シェル: 上部バー・サイドバー・本文の枠・コマンドパレット・ログイン。 */
+/* シェル: ヘッダー（ロゴ・ナビ・保存の状態）・本文の枠・ページの見出し・サーバーのタブ帯・
+   コマンドパレット・ログイン。 */
 
-/* ============ 上部バー ============ */
+/* ============ ヘッダー ============ */
 .topbar {
   position: sticky;
   top: 0;
   z-index: var(--z-top);
+  background: color-mix(in srgb, var(--bg) 84%, transparent);
+  -webkit-backdrop-filter: saturate(160%) blur(14px);
+  backdrop-filter: saturate(160%) blur(14px);
+  border-bottom: 1px solid var(--border);
+}
+.topbar-in {
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
-  height: var(--topbar-h);
-  padding: 0 var(--sp-4);
-  background: color-mix(in oklch, var(--bg) 78%, transparent);
-  -webkit-backdrop-filter: blur(14px) saturate(1.3);
-  backdrop-filter: blur(14px) saturate(1.3);
-  border-bottom: 1px solid var(--line);
+  gap: 8px 28px;
+  min-height: var(--header-h);
+  max-width: calc(var(--wrap) + var(--gutter) * 2);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
 }
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  text-decoration: none;
-  font-weight: 500;
-  font-size: var(--fs-lg);
-  letter-spacing: -0.02em;
-  border-radius: var(--r-sm);
-}
-/* ロゴ: 単色の小さな面。色は付けない */
-.brand-mark {
-  display: inline-grid;
-  place-items: center;
+  gap: 8px;
   flex: none;
-  width: 28px;
-  height: 28px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-sm);
-  background: var(--raised);
-  color: var(--ink);
+  border-radius: 6px;
+  font-size: 15px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  white-space: nowrap;
 }
-.brand-mark.lg {
-  width: 44px;
-  height: 44px;
-  border-radius: var(--r-md);
+.brand-mark {
+  color: var(--accent);
 }
-.nav-toggle {
+.site-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.site-nav::-webkit-scrollbar {
   display: none;
+}
+.site-nav a {
+  flex: none;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.5;
+  color: var(--text-2);
+  white-space: nowrap;
+  transition:
+    color var(--dur-fast),
+    background-color var(--dur-fast);
+}
+.site-nav a:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.site-nav a[aria-current] {
+  color: var(--text);
+  background: var(--surface-3);
+}
+.site-nav a:focus-visible {
+  outline-offset: -2px;
+}
+/* 管理（ユーザー・モデル）の手前の区切り */
+.site-nav-sep {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin-inline: 8px;
+  background: var(--border-strong);
+}
+.topbar-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  margin-left: auto;
+  min-width: 0;
 }
 .palette-btn {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 34px;
+  height: 34px;
   padding: 0 8px 0 10px;
-  margin-left: var(--sp-5);
-  width: min(320px, 34vw);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--field);
-  color: var(--muted);
-  font-size: var(--fs-sm);
-  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text-3);
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
   transition:
     border-color var(--dur-fast),
     color var(--dur-fast);
 }
 .palette-btn:hover {
-  border-color: color-mix(in oklch, var(--ink) 40%, var(--line-strong));
-  color: var(--ink-2);
-}
-.palette-btn span {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.topbar-spacer {
-  flex: 1;
-  min-width: 0;
+  border-color: var(--border-strong);
+  color: var(--text);
 }
 
 /* 保存の状態。成功はトーストではなく、ここと行の右端の印で伝える。
-   保存できたときは、印から火花が 1 回散る（.spark、controls.css） */
+   保存できたときは、印からアクセントの輪が 1 回広がる（.spark、controls.css） */
 .save-state {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   min-width: 0;
-  overflow: hidden;
-  color: var(--muted);
-  font-size: var(--fs-xs);
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 600;
   white-space: nowrap;
 }
 .save-text {
@@ -100,34 +134,34 @@
   width: 7px;
   height: 7px;
   flex: none;
-  border: 1px solid var(--muted);
+  border: 1px solid var(--text-3);
   border-radius: 50%;
   transition:
-    background var(--dur-fast),
+    background-color var(--dur-fast),
     border-color var(--dur-fast);
 }
 .save-state.is-saving {
-  color: var(--ink-2);
+  color: var(--text-2);
 }
 .save-state.is-saving .save-glyph {
-  border-color: var(--ink);
+  border-color: var(--text);
   background: transparent;
 }
 .save-state.is-syncing {
-  color: var(--ink-2);
+  color: var(--text-2);
 }
 .save-state.is-syncing .save-glyph {
   border-color: var(--accent);
   background: transparent;
 }
 .save-state.is-saved {
-  color: var(--ink);
+  color: var(--text);
 }
 .save-state.is-saved .save-glyph {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--good);
+  border-color: var(--good);
 }
-/* 反映未確認（タイムアウト）は注意色＋▲形で琥珀と区別する（#142、#185） */
+/* 反映未確認（タイムアウト）は、注意の色と ▲ の形で示す（#185） */
 .save-state.is-timeout {
   color: var(--warn);
 }
@@ -140,205 +174,74 @@
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
 .save-state.is-failed {
-  color: var(--danger);
+  border-color: color-mix(in srgb, var(--bad) 45%, var(--border));
+  color: var(--bad);
 }
 /* 失敗は色だけでなく形（四角）でも分かるようにする */
 .save-state.is-failed .save-glyph {
-  background: var(--danger);
-  border-color: var(--danger);
+  background: var(--bad);
+  border-color: var(--bad);
   border-radius: 0;
 }
 .save-sync {
-  color: var(--muted);
+  color: var(--text-3);
+  font-weight: 500;
   padding-left: 8px;
-  border-left: 1px solid var(--line);
+  border-left: 1px solid var(--border);
 }
 .account-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 34px;
-  padding: 0 6px 0 4px;
-  border: 1px solid transparent;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--ink);
-  font-size: var(--fs-sm);
-  font-weight: 500;
-}
-.account-btn:hover,
-.account-btn[data-state="open"] {
-  background: var(--wash);
-}
-.account-btn > .ic {
-  color: var(--ink-2);
-}
-.account-name {
-  max-width: 14ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* ============ サイドバー ============ */
-.shell {
-  display: grid;
-  grid-template-columns: var(--side-w) minmax(0, 1fr);
-  align-items: start;
-}
-.side {
-  position: sticky;
-  top: var(--topbar-h);
-  height: calc(100vh - var(--topbar-h));
-  overflow-y: auto;
-  padding: var(--sp-4) var(--sp-3) var(--sp-5);
-  border-right: 1px solid var(--line);
-}
-.side-nav {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.nav-group {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.switcher {
-  position: relative;
-  margin-bottom: 6px;
-}
-.guild-switch {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 44px;
-  padding: 6px 8px;
-  border: 1px solid var(--line);
-  border-radius: calc(var(--r-sm) + 2px);
-  background: var(--surface);
-  color: var(--ink);
-  text-align: left;
-  box-shadow: var(--card-shadow);
-  transition: border-color var(--dur-fast);
-}
-.guild-switch:hover,
-.guild-switch[aria-expanded="true"] {
-  border-color: color-mix(in oklch, var(--ink) 40%, var(--line-strong));
-}
-.guild-switch .name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 600;
-  font-size: var(--fs-md);
-}
-.guild-switch > .ic {
-  color: var(--muted);
-}
-/* サーバー切替の面は、ボタンの真下に同じ幅で開く */
-.switcher .pop {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: calc(100% + 6px);
-  min-width: 0;
-  max-height: min(60vh, 440px);
-}
-.switcher .pop .search {
-  margin: 4px 4px 6px;
-}
-.switch-list {
-  display: flex;
-  flex-direction: column;
-}
-.nav-label {
-  margin: 18px 0 4px 14px;
-  font-size: 11.5px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  color: var(--muted);
-}
-.nav-link {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 34px;
-  padding: 0 10px 0 14px;
-  border-radius: var(--r-sm);
-  color: var(--ink-2);
-  text-decoration: none;
-  font-size: var(--fs-md);
-  transition:
-    background var(--dur-fast),
-    color var(--dur-fast);
-}
-.nav-link .ic {
-  color: var(--muted);
-  transition: color var(--dur-fast);
-}
-.nav-link:hover {
-  background: var(--wash);
-  color: var(--ink);
-}
-/* 現在地: 単色の面と、右の琥珀の点（点はページを移ると滑って動く） */
-.nav-link[aria-current="page"] {
-  background: var(--surface-2);
-  color: var(--ink);
-  font-weight: 600;
-}
-.nav-link[aria-current="page"] .ic {
-  color: var(--ink);
-}
-.nav-indicator {
-  position: absolute;
-  right: 22px;
-  top: 0;
-  z-index: 1;
-  width: 5px;
-  height: 5px;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
   border-radius: 50%;
-  background: var(--accent);
-  opacity: 0;
-  pointer-events: none;
+  background: none;
 }
-.nav-indicator.is-on {
-  opacity: 1;
+.account-btn .avatar {
+  width: 28px;
+  height: 28px;
+  transition: box-shadow var(--dur-fast);
 }
-.nav-indicator.is-moving {
-  transition: transform 300ms var(--ease-out);
-}
-.side-backdrop {
-  display: none;
+.account-btn:hover .avatar,
+.account-btn[data-state="open"] .avatar {
+  box-shadow:
+    inset 0 0 0 1px var(--border-strong),
+    0 0 0 3px var(--surface-3);
 }
 
 /* ============ 本文 ============ */
 .main {
-  --pad: 40px;
   min-width: 0;
-  padding: var(--sp-6) var(--pad) 96px;
+  padding: clamp(24px, 4vw, 44px) var(--gutter) 72px;
 }
 .page {
-  max-width: 880px;
+  max-width: var(--wrap);
+  margin-inline: auto;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-6);
+  gap: 28px;
 }
-.page.is-wide {
-  max-width: 1120px;
+/* 設定だけのページは、本文を読みやすい幅に留める。見出しとタブ帯は、どのページでも同じ位置に置く */
+.page:not(.is-wide) > :not(.page-head) {
+  width: 100%;
+  max-width: var(--measure);
 }
 /* ページの登場: 上から順に、少し下から現れる */
-.page > * {
+.page > *,
+.cols > * {
   animation: page-enter 380ms var(--ease-out) backwards;
+}
+.page > .cols {
+  animation: none;
 }
 .page > *:nth-child(2) {
   animation-delay: 40ms;
 }
-.page > *:nth-child(3) {
+.page > *:nth-child(3),
+.cols > * {
   animation-delay: 80ms;
 }
 .page > *:nth-child(4) {
@@ -359,78 +262,61 @@
 .page-head {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
+  gap: 6px;
+}
+.page-head h1 {
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .page-head .lead {
-  max-width: 68ch;
-  color: var(--ink-2);
+  max-width: 74ch;
+  margin-top: 4px;
+  color: var(--text-2);
+}
+.page-head .lead a {
+  color: var(--accent);
+  text-underline-offset: 3px;
+}
+.page-head .lead a:hover {
+  text-decoration: underline;
 }
 .page-head-row {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: var(--sp-4);
+  gap: 16px;
 }
 .head-search {
   width: min(300px, 100%);
 }
-/* 見出し: 墨 1 色 */
-.page-head h1,
-.login-card h1 {
-  max-width: 100%;
-  color: var(--ink);
+
+/* 本文と、右の読み取り板（「実際の動作」など）の 2 列。
+   板は HTML では先に置く: 狭い幅では設定の上に出し、広い幅では右に貼り付く */
+.cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  align-items: start;
+  gap: 28px;
 }
-/* 見出しの右の小さな図: 目盛りの半円と放射線（::before）、中心に琥珀の星（::after）。
-   飾りなので疑似要素で描き、読み上げない。右に検索や操作を置く見出し（.page-head-row）と、
-   狭い幅には出さない */
-.page-head {
-  position: relative;
+.cols > .cols-main {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
 }
-/* 見出しの文字が右の図に重ならないよう、図の幅だけ空ける（タブ帯は端まで使う） */
-.page-head:not(:has(.page-head-row)) > :not(nav) {
-  padding-right: 148px;
+.cols > .cols-aside {
+  grid-column: 2;
+  grid-row: 1;
+  position: sticky;
+  top: calc(var(--header-h) + 20px);
+  min-width: 0;
 }
-.page-head:not(:has(.page-head-row))::before,
-.page-head:not(:has(.page-head-row))::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  pointer-events: none;
-}
-.page-head:not(:has(.page-head-row))::before {
-  right: 0;
-  width: 132px;
-  height: 62px;
-  background: var(--line-strong);
-  -webkit-mask: url("./art/head-dial.svg") no-repeat center / contain;
-  mask: url("./art/head-dial.svg") no-repeat center / contain;
-  animation: fade-in 600ms var(--ease-out) backwards;
-}
-.page-head:not(:has(.page-head-row))::after {
-  right: 57px;
-  top: 41px;
-  width: 18px;
-  height: 18px;
-  background: var(--accent);
-  -webkit-mask: url("./art/star.svg") no-repeat center / contain;
-  mask: url("./art/star.svg") no-repeat center / contain;
-  animation: star-pop 700ms var(--ease-out) 150ms backwards;
-}
-@keyframes star-pop {
-  0% {
-    opacity: 0;
-    transform: scale(0);
-  }
-  70% {
-    opacity: 1;
-    transform: scale(1.08);
-  }
-}
+
+/* ============ サーバーの見出しとタブ帯 ============ */
 .guild-heading {
   display: flex;
   align-items: center;
-  gap: var(--sp-4);
+  gap: 16px;
   min-width: 0;
 }
 .guild-heading .titles {
@@ -441,11 +327,72 @@
   overflow-wrap: anywhere;
 }
 .guild-heading .sub {
-  color: var(--muted);
-  font-size: var(--fs-sm);
+  color: var(--text-3);
+  font-size: 13px;
 }
+.switcher {
+  position: relative;
+  flex: none;
+}
+.guild-switch > .ic {
+  color: var(--text-3);
+}
+/* サーバー切替の面は、ボタンの真下に右をそろえて開く */
+.switcher .pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  width: min(320px, calc(100vw - var(--gutter) * 2));
+  min-width: 0;
+  max-height: min(60vh, 440px);
+}
+.switcher .pop .search {
+  margin: 4px 4px 6px;
+}
+.switch-list {
+  display: flex;
+  flex-direction: column;
+}
+/* 7 ページのタブ帯。seg と同じ形で、狭い幅では帯の中で横に送る */
 .guild-tabs {
+  display: flex;
+  align-self: flex-start;
+  max-width: 100%;
+  margin-top: 14px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.guild-tabs::-webkit-scrollbar {
   display: none;
+}
+.guild-tabs a {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-height: 32px;
+  padding: 0 13px;
+  border-radius: 7px;
+  color: var(--text-3);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    color var(--dur-fast),
+    background-color var(--dur-fast);
+}
+.guild-tabs a:hover {
+  color: var(--text);
+}
+.guild-tabs a[aria-current="page"] {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.guild-tabs a:focus-visible {
+  outline-offset: -2px;
 }
 
 /* ============ コマンドパレット ============ */
@@ -458,35 +405,35 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 var(--sp-4);
-  border-bottom: 1px solid var(--line);
-  color: var(--muted);
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-3);
 }
 .palette-input input {
   flex: 1;
   min-width: 0;
-  height: 48px;
+  height: 50px;
   border: 0;
   background: transparent;
-  font-size: var(--fs-lg);
-  color: var(--ink);
+  font-size: 15px;
+  color: var(--text);
 }
 .palette-input input:focus-visible {
   outline: none;
 }
 .palette-input input::placeholder {
-  color: var(--muted);
+  color: var(--text-3);
 }
 .palette-list {
   overflow-y: auto;
   padding: 4px;
 }
 .palette-group {
-  padding: 8px 10px 4px;
+  padding: 10px 10px 4px;
   font-size: 11.5px;
-  font-weight: 500;
+  font-weight: 650;
   letter-spacing: 0.08em;
-  color: var(--muted);
+  color: var(--text-3);
 }
 .palette-item {
   display: flex;
@@ -496,14 +443,14 @@
   min-height: 38px;
   padding: 0 10px;
   border: 0;
-  border-radius: var(--r-sm);
+  border-radius: 8px;
   background: transparent;
-  color: var(--ink);
-  font-size: var(--fs-md);
+  color: var(--text);
+  font-size: 14px;
   text-align: left;
 }
 .palette-item .ic {
-  color: var(--muted);
+  color: var(--text-3);
 }
 .palette-item .grow {
   flex: 1;
@@ -513,297 +460,202 @@
   white-space: nowrap;
 }
 .palette-item .where {
-  color: var(--muted);
-  font-size: var(--fs-xs);
+  color: var(--text-3);
+  font-size: 12px;
   white-space: nowrap;
 }
 .palette-item[aria-selected="true"] {
-  background:
-    linear-gradient(var(--accent), var(--accent)) 0 50% / 2px 60% no-repeat,
-    var(--surface-2);
+  background: var(--surface-3);
 }
 .palette-item[aria-selected="true"] .ic {
-  color: var(--accent-ink);
+  color: var(--accent);
 }
 .palette-item[aria-selected="true"] .where {
-  color: var(--ink-2);
+  color: var(--text-2);
 }
 .palette-foot {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 14px;
-  padding: 8px var(--sp-4);
-  border-top: 1px solid var(--line);
-  color: var(--muted);
-  font-size: var(--fs-xs);
+  padding: 8px 16px;
+  border-top: 1px solid var(--border);
+  color: var(--text-3);
+  font-size: 12px;
 }
 .palette-empty {
-  padding: var(--sp-5) var(--sp-4);
-  color: var(--muted);
+  padding: 24px 16px;
+  color: var(--text-3);
+  font-size: 14px;
 }
 
 /* ============ ログイン ============ */
 .login {
   position: relative;
-  min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-  align-items: center;
-  gap: var(--sp-7);
-  padding: var(--sp-7) 8vw;
+  place-items: center;
+  padding: 72px var(--gutter);
 }
 .login-theme {
   position: absolute;
-  top: var(--sp-4);
-  right: var(--sp-4);
+  top: 12px;
+  right: var(--gutter);
 }
 .login-card {
-  max-width: 360px;
+  width: min(400px, 100%);
   display: flex;
   flex-direction: column;
-  gap: var(--sp-4);
-  padding: var(--sp-6);
-  border-radius: var(--r-lg);
-  background: color-mix(in oklch, var(--surface) 86%, transparent);
+  gap: 18px;
+  padding: 32px;
   box-shadow: var(--shadow);
+  animation: rise-in 380ms var(--ease-out) backwards;
+}
+/* ロゴ: アクセントの淡い面に、2 つの星 */
+.login-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  border-radius: var(--r-lg);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 .login-card h1 {
-  font-size: 44px;
-  font-weight: 300;
-  letter-spacing: -0.02em;
+  margin-top: 2px;
+  font-size: 34px;
 }
 .login-card .sub {
-  color: var(--ink-2);
+  margin-top: 6px;
+  color: var(--text-2);
 }
 .login-card .btn {
   min-height: 44px;
-  font-size: var(--fs-md);
+  margin-top: 6px;
 }
 .login-foot {
-  color: var(--muted);
-  font-size: var(--fs-xs);
-}
-/* 図版: 同心円・目盛りの輪・放射線と、中心の琥珀の星（#142）。
-   円と放射線は 1 回だけ描かれて止まり、星は 1 回現れる。目盛りの輪だけは 2 分で 1 周回り続ける
-   （出来事と関係なく続く動きは、ダッシュボードの中には置かない。例外はこの輪だけ）。 */
-.login-plate {
-  justify-self: center;
-  width: min(440px, 100%);
-  aspect-ratio: 1;
-}
-.login-plate svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-  overflow: visible;
-}
-/* 線の太さは viewBox（100）の単位。440px の図版で約 1px になる */
-.login-plate .ring {
-  fill: none;
-  stroke: var(--line-strong);
-  stroke-width: 0.24px;
-  stroke-dasharray: 1;
-  animation: plate-draw 1200ms var(--ease-out) backwards;
-  animation-delay: var(--d, 0ms);
-}
-.login-plate .ticks {
-  fill: none;
-  stroke: var(--muted);
-  stroke-width: 0.24px;
-  opacity: 0.7;
-}
-.login-plate .pip {
-  fill: var(--accent);
-}
-.login-plate .spin {
-  transform-origin: 50px 50px;
-  animation:
-    fade-in 600ms var(--ease-out) 500ms backwards,
-    plate-spin 120s linear infinite;
-}
-.login-plate .ray {
-  fill: none;
-  stroke: var(--ink-2);
-  stroke-width: 0.3px;
-  stroke-linecap: round;
-  stroke-dasharray: 1;
-  animation: plate-draw 600ms var(--ease-out) backwards;
-  animation-delay: var(--d, 0ms);
-}
-.login-plate .star {
-  fill: var(--accent);
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: star-pop 700ms var(--ease-out) 150ms backwards;
-}
-@keyframes plate-draw {
-  from {
-    stroke-dashoffset: 1;
-  }
-}
-@keyframes plate-spin {
-  to {
-    transform: rotate(360deg);
-  }
+  color: var(--text-3);
+  font-size: 12.5px;
 }
 
 /* ============ 狭い幅 ============ */
-@media (max-width: 1100px) {
-  .main {
-    --pad: 32px;
-  }
-}
-/* 1000px 以下: サイドバーは引き出しになり、サーバーの中では 5 ページのタブ帯を出す */
-@media (max-width: 1000px) {
-  .nav-toggle {
-    display: inline-grid;
-    margin-left: -6px;
-  }
-  .shell {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  /* 引き出しは不透明にする（下の本文が透けない） */
-  .side {
-    display: none;
-    position: fixed;
-    top: var(--topbar-h);
-    left: 0;
-    bottom: 0;
-    z-index: var(--z-drawer);
-    width: min(300px, 86vw);
-    height: auto;
-    background: var(--bg);
-    border-right-color: var(--line-strong);
-    box-shadow: var(--shadow);
-  }
-  .side.is-open {
-    display: block;
-    animation: fade-in var(--dur-fast) linear backwards;
-  }
-  .side-backdrop.is-open {
-    display: block;
-    position: fixed;
-    inset: var(--topbar-h) 0 0 0;
-    z-index: calc(var(--z-drawer) - 1);
-    background: var(--scrim);
-  }
-  .nav-link,
-  .guild-switch {
-    min-height: 40px;
-  }
+/* 1180px 以下: 検索のボタンは印だけにし、変化が無い間の保存の案内は印だけにする */
+@media (max-width: 1180px) {
   .palette-btn {
-    margin-left: var(--sp-2);
-  }
-  .guild-tabs {
-    display: flex;
-    gap: 2px;
-    margin: var(--sp-2) calc(var(--pad) * -1) 0;
-    padding: 0 var(--pad);
-    overflow-x: auto;
-    border-bottom: 1px solid var(--line);
-    scrollbar-width: none;
-  }
-  .guild-tabs::-webkit-scrollbar {
-    display: none;
-  }
-  .guild-tabs a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 42px;
-    padding: 0 10px;
-    color: var(--muted);
-    font-size: var(--fs-sm);
-    text-decoration: none;
-    white-space: nowrap;
-  }
-  .guild-tabs a[aria-current="page"] {
-    color: var(--ink);
-    font-weight: 600;
-    background: linear-gradient(var(--accent), var(--accent)) 0 100% / 100% 2px
-      no-repeat;
-  }
-}
-@media (max-width: 900px) {
-  .login {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--sp-5);
-    padding: var(--sp-7) var(--sp-5);
-    align-content: center;
-  }
-  .login-plate {
-    order: -1;
-    width: min(220px, 60%);
-    justify-self: start;
-  }
-}
-@media (max-width: 760px) {
-  .page-head::before,
-  .page-head::after {
-    display: none;
-  }
-  .page-head:not(:has(.page-head-row)) > :not(nav) {
-    padding-right: 0;
-  }
-  .nav-link,
-  .palette-item {
-    min-height: 40px;
-  }
-  .brand {
-    min-height: 40px;
-  }
-  .brand-name {
-    display: none;
-  }
-  .palette-btn {
-    width: 40px;
-    min-height: 40px;
-    flex: none;
+    width: 34px;
     padding: 0;
-    margin-left: 0;
     justify-content: center;
     border-color: transparent;
-    background: transparent;
-    color: var(--ink-2);
+    background: none;
+    color: var(--text-2);
+  }
+  .palette-btn:hover {
+    border-color: transparent;
+    background: var(--surface-2);
   }
   .palette-btn span,
   .palette-btn kbd {
     display: none;
   }
-  .account-name,
-  .account-btn > .ic {
-    display: none;
-  }
-  .account-btn {
-    padding: 0 4px;
-    min-height: 40px;
-  }
   .save-sync {
     display: none;
   }
-  /* 変化が無い間の案内は省き、保存・反映の状態だけを出す */
+  .save-state:not(.is-saving):not(.is-syncing):not(.is-saved):not(
+      .is-timeout
+    ):not(.is-failed) {
+    padding: 0;
+    border-color: transparent;
+  }
   .save-state:not(.is-saving):not(.is-syncing):not(.is-saved):not(
       .is-timeout
     ):not(.is-failed)
     .save-text {
     display: none;
   }
-  .topbar {
-    gap: 4px;
-    padding: 0 var(--sp-3);
+}
+/* 1000px 以下: ナビはヘッダーの 2 段目に下り、その中で横に送る。読み取り板は設定の上に出す */
+@media (max-width: 1000px) {
+  html {
+    scroll-padding-top: 116px;
   }
-  .main {
-    --pad: 16px;
-    padding-top: var(--sp-5);
+  .topbar-in {
+    flex-wrap: wrap;
+    gap: 0 12px;
+  }
+  .brand {
+    min-height: var(--header-h);
+  }
+  .site-nav {
+    order: 3;
+    flex-basis: 100%;
+    margin-inline: calc(var(--gutter) * -1);
+    padding: 0 calc(var(--gutter) - 10px) 8px;
+  }
+  .site-nav a {
+    padding: 5px 10px;
+    font-size: 13.5px;
+  }
+  .cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cols > .cols-main,
+  .cols > .cols-aside {
+    grid-column: 1;
+    grid-row: auto;
+    position: static;
+  }
+}
+@media (max-width: 760px) {
+  .palette-btn {
+    width: 40px;
+    height: 40px;
+  }
+  .account-btn {
+    width: 40px;
+    height: 40px;
+  }
+  .site-nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+  }
+  .palette-item {
+    min-height: 40px;
+  }
+  .topbar-end {
+    gap: 2px;
   }
   .page {
-    gap: var(--sp-5);
+    gap: 24px;
   }
   .guild-heading {
     flex-wrap: wrap;
-    gap: var(--sp-3);
+    gap: 12px;
   }
   .guild-heading .titles {
     flex: 1 1 60%;
+  }
+  .switcher {
+    flex: 1 1 100%;
+  }
+  .guild-switch {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .switcher .pop {
+    left: 0;
+    width: auto;
+  }
+  .guild-tabs {
+    align-self: stretch;
+    max-width: none;
+    margin-inline: calc(var(--gutter) * -1);
+    padding-inline: calc(var(--gutter) - 2px);
+    border-inline: 0;
+    border-radius: 0;
+  }
+  .guild-tabs a {
+    min-height: 38px;
   }
   .head-search {
     width: 100%;
@@ -812,7 +664,10 @@
     align-items: stretch;
     flex-direction: column;
   }
+  .login-card {
+    padding: 24px;
+  }
   .login-card h1 {
-    font-size: 36px;
+    font-size: 30px;
   }
 }

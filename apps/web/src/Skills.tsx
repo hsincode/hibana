@@ -42,7 +42,7 @@ function download(skill: Skill) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** サーバー設定の「スキル」ページの中身。どのサーバーかは URL（サイドバーの切替）で決まる。 */
+/** サーバー設定の「スキル」ページの中身。どのサーバーかは URL（見出しの右の切替）で決まる。 */
 export function SkillManager({
   guildId,
   guilds,

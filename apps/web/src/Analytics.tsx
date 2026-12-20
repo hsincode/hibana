@@ -912,12 +912,8 @@ function CostChart({ m }: { m: CostMonth }) {
                 height="5"
                 patternTransform="rotate(45)"
               >
-                <rect width="5" height="5" style={{ fill: "var(--danger)" }} />
-                <rect
-                  width="2"
-                  height="5"
-                  style={{ fill: "var(--danger-deep)" }}
-                />
+                <rect className="chart-over-a" width="5" height="5" />
+                <rect className="chart-over-b" width="2" height="5" />
               </pattern>
             </defs>
             {active !== null && (
@@ -959,14 +955,14 @@ function CostChart({ m }: { m: CostMonth }) {
               return (
                 <path
                   key={d.date}
-                  // 超過は赤と斜線のまま。それ以外は線の色で、選んだ日だけ琥珀（#142）。
+                  // 超過は赤と斜線のまま。それ以外は無彩色で、選んだ日だけアクセント（#204）。
                   className={`chart-bar${d.over ? " is-over" : i === active ? " is-sel" : ""}`}
                   // 棒は左の日から順に伸びる。
                   style={
                     {
                       "--i": i,
                       ...(d.over && {
-                        fill: `url(#${defs}-over) var(--danger)`,
+                        fill: `url(#${defs}-over) var(--bad)`,
                       }),
                     } as CSSProperties
                   }

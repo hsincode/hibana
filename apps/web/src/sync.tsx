@@ -19,7 +19,7 @@ import { apiUrl } from "./api";
 export const BOT_SYNC_POLL_MS = 3_000;
 /** bot が停止中・旧版に切り戻し中などのときにポーリングを打ち切る上限。 */
 export const BOT_SYNC_TIMEOUT_MS = 60_000;
-/** 自動保存のないページで「bot に反映済み」を上部バーに残す時間。 */
+/** 自動保存のないページで「bot に反映済み」をヘッダーに残す時間。 */
 export const BOT_SYNC_STANDALONE_MS = 8_000;
 
 export type SyncStatusResponse = {
@@ -35,9 +35,9 @@ export type BotSyncState =
       status: "synced";
       targetVersion: number;
       appliedAt: number | null;
-      /** 反映のたびに増える連番。火花アニメーション（.spark）を毎回 1 回発火させる。 */
+      /** 反映のたびに増える連番。輪のアニメーション（.spark）を毎回 1 回発火させる。 */
       seq: number;
-      /** 自動保存のないページでも上部バーに表示する間 true。 */
+      /** 自動保存のないページでもヘッダーに表示する間 true。 */
       standalone: boolean;
     }
   | {

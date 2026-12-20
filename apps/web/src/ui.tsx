@@ -73,20 +73,27 @@ const icon =
     />
   );
 
-/** favicon と同じ四芒星。ロゴとログインの図版で使う。 */
-export const LOGO_PATH =
-  "M16 6.5l2.9 7.5 7.5 2.9-7.5 2.9L16 27.3l-2.9-7.5L5.6 16.9l7.5-2.9L16 6.5z";
+/**
+ * ロゴ: 大小 2 つの四芒星（#204 の参照元の印と同じ形）。色は親の文字色に従う。
+ * favicon は同じ形を、アクセント色のタイルに載せたもの（public/favicon.svg）。
+ */
+const LOGO_STAR =
+  "M12 1.5l2.2 8.3 8.3 2.2-8.3 2.2-2.2 8.3-2.2-8.3L1.5 12l8.3-2.2L12 1.5Z";
+const LOGO_SPARK =
+  "M19 2.5l.8 2.7 2.7.8-2.7.8-.8 2.7-.8-2.7-2.7-.8 2.7-.8.8-2.7Z";
 
 export const Icon = {
-  logo: ({ size = 18, className }: IconProps) => (
+  logo: ({ size = 20, className }: IconProps) => (
     <svg
       className={className ? `ic ${className}` : "ic"}
       width={size}
       height={size}
-      viewBox="0 0 32 32"
+      viewBox="0 0 24 24"
+      fill="currentColor"
       aria-hidden="true"
     >
-      <path d={LOGO_PATH} fill="currentColor" />
+      <path d={LOGO_STAR} />
+      <path d={LOGO_SPARK} opacity="0.45" />
     </svg>
   ),
   server: icon(Server),
@@ -411,14 +418,22 @@ export function ProviderTile({
   provider,
   label,
   large,
+  small,
 }: {
   provider?: string;
   label?: string;
   large?: boolean;
+  /** 枠なしの小さな印。サーバーの一覧のタイルで、文の頭に置く。 */
+  small?: boolean;
 }) {
   return (
-    <span className={`mono-tile${large ? " lg" : ""}`} aria-hidden="true">
-      {providerMeta(provider, label).mark({ size: large ? 20 : 15 })}
+    <span
+      className={`mono-tile${large ? " lg" : ""}${small ? " sm" : ""}`}
+      aria-hidden="true"
+    >
+      {providerMeta(provider, label).mark({
+        size: large ? 20 : small ? 14 : 15,
+      })}
     </span>
   );
 }
@@ -440,15 +455,18 @@ export function Avatar({
   src,
   name,
   small,
+  large,
   round,
 }: {
   src: string | null;
   name: string;
   small?: boolean;
+  /** サーバーのページの見出しに置く大きさ。 */
+  large?: boolean;
   /** 人は丸、サーバーは角丸。 */
   round?: boolean;
 }) {
-  const cls = `avatar${small ? " sm" : ""}${round ? " round" : ""}`;
+  const cls = `avatar${small ? " sm" : ""}${large ? " lg" : ""}${round ? " round" : ""}`;
   const [broken, setBroken] = useState(false);
   if (src && !broken) {
     return (
@@ -507,6 +525,10 @@ export type EffectiveItem = {
   warn?: boolean;
 };
 
+/**
+ * 読み取り板。設定の列の右に貼り付くカードで、狭い幅では設定の上に出る（#204）。
+ * `.cols` の中に、設定より先に置く。
+ */
 export function Effective({
   title,
   caption,
@@ -518,12 +540,10 @@ export function Effective({
 }) {
   const headingId = useId();
   return (
-    <section className="effective" aria-labelledby={headingId}>
-      <div className="effective-head">
-        <h2 id={headingId}>{title}</h2>
-        <p>{caption}</p>
-      </div>
-      <dl className={`eff-list${items.length === 3 ? " is-three" : ""}`}>
+    <section className="effective cols-aside" aria-labelledby={headingId}>
+      <p className="eyebrow">Now</p>
+      <h2 id={headingId}>{title}</h2>
+      <dl className="eff-list">
         {items.map((item) => (
           <div
             key={item.label}
@@ -541,6 +561,7 @@ export function Effective({
           </div>
         ))}
       </dl>
+      <p className="eff-caption">{caption}</p>
     </section>
   );
 }

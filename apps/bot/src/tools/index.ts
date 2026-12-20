@@ -94,6 +94,7 @@ import { Sites } from "./sites";
 import { WorkspaceExporter } from "../workspace-export";
 import { Media } from "./media";
 import { Vpn } from "./vpn";
+import { McpTools } from "./mcp";
 import { WebTools } from "./web";
 import { ImageTools } from "./image";
 import { askQuestions, questionsSchema } from "./questions";
@@ -134,6 +135,7 @@ export class ToolRegistry {
   readonly media: Media;
   readonly vpn: Vpn;
   readonly web: WebTools;
+  readonly mcp: McpTools;
   readonly image: ImageTools;
   readonly jev: JevClient;
   /** How images for Jev are fetched; tests replace it to stay offline. */
@@ -172,7 +174,8 @@ export class ToolRegistry {
     this.sites.setExportLookup((token) => this.exports.lookup(token));
     this.media = new Media(this.sandbox, log);
     this.vpn = new Vpn(runtime.config, this.sandbox, { log });
-    this.web = new WebTools(runtime.config, runtime);
+    this.web = new WebTools(runtime.config);
+    this.mcp = new McpTools(runtime, this.sandbox, log);
     this.image = new ImageTools(runtime.config, this.sandbox);
     this.jev = new JevClient(runtime.config);
     this.subagents = new Semaphore(runtime.config.subagentConcurrency);
@@ -1085,7 +1088,7 @@ export class ToolRegistry {
         { ...a, case_insensitive: a["-i"], max_matches: a.head_limit ?? 100 },
         ctx,
       );
-    if (/^mcp_/.test(name)) return this.web.remote(name, a, ctx);
+    if (/^mcp_/.test(name)) return this.mcp.run(name, a, ctx);
     if (
       ["websearch", "web_fetch_exa", "web_search_advanced_exa"].includes(name)
     )

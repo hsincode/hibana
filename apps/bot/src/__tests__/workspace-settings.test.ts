@@ -173,7 +173,7 @@ test("the presets are a new choice only once they are published and the key is s
     model: "claude-haiku-5-5",
     effort: "high",
   });
-  // `server_shared`: every member of that server then runs on the server's pick.
+  // Every member of that server then runs on the server's pick (#35, #208).
   expect(runtime.canUse("anthropic-workspace-haiku-5-5", "g1", "member")).toBe(
     true,
   );

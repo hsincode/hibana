@@ -11,7 +11,6 @@ import {
   isChildPresetId,
   isPresetId,
   premiumPresetIds,
-  serverShared,
   subagentsUnsupported,
   ultraSupported,
   unpublishedPresetIds,
@@ -74,7 +73,6 @@ test("the Workspace presets are unpublished, Premium-floor and server-shared, Ha
     expect(isPresetId(id)).toBe(true);
     expect(catalogPublished(id)).toBe(false);
     expect(catalogPremium(id)).toBe(true);
-    expect(serverShared(id)).toBe(true);
     expect(unpublishedPresetIds({})).toContain(id);
     expect(premiumPresetIds({})).toContain(id);
     // Publishing is the existing admin override; nothing else is needed.

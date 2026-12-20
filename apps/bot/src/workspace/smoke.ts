@@ -2013,7 +2013,7 @@ async function bot() {
     modelRequests++;
     throw new Error("a Workspace turn must not use the LLM client");
   }) as typeof hibana.llm.complete;
-  hibana.tools.web.remote = (async () => ({ tools: [] })) as never;
+  hibana.tools.mcp.run = (async () => ({ tools: [] })) as never;
   // Every custom tool call the registry was asked to run, and how it went.
   // `role`: set on a call the registry ran for an agent of a workflow run.
   const ran: { name: string; ok: boolean; error?: string; role?: string }[] =

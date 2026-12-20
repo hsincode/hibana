@@ -119,7 +119,9 @@ async function mockApi(page: Page, retainSettings = false, canEdit?: boolean) {
         defaults: emptyAppSettings(),
         can_edit: true,
       };
-    } else if (path === "/api/budget-fallback")
+    } else if (path === "/api/mcp-servers")
+      data = { servers: [], can_edit: true, token_problem: null };
+    else if (path === "/api/budget-fallback")
       data = {
         fallback: { preset: "claude", effort: "high" },
         threshold_usd: 10,
@@ -480,9 +482,7 @@ test("MCP on/off saves on the server's page and the endpoint on 全体の設定 
     const input = page.getByRole("textbox", { name: "MCP サーバー URL" });
     // The mock keeps what the first width saved, as the API would.
     await expect(input).toHaveValue(
-      width === 1440
-        ? "https://ww.hsincode.com/api/mcp"
-        : "https://example.com/mcp-1440",
+      width === 1440 ? "" : "https://example.com/mcp-1440",
     );
     await input.fill(`https://example.com/mcp-${width}`);
     await input.press("Tab");
@@ -505,6 +505,15 @@ test("MCP on/off saves on the server's page and the endpoint on 全体の設定 
       fullPage: true,
       animations: "disabled",
     });
+    if (width === 390) {
+      // Emptied, no MCP server is shared by every server and DM.
+      await input.fill("");
+      await input.press("Tab");
+      await expect
+        .poll(() => writes.at(-1)?.body)
+        .toMatchObject({ mcp_url: "" });
+      await expect(input).toHaveValue("");
+    }
   }
 });
 
@@ -2103,6 +2112,33 @@ test("motion plays once, and not at all when the OS asks for less", async ({
   expect(looping).toBe(0);
   await page.emulateMedia({ reducedMotion: "reduce" });
   expect(await seconds()).toBeLessThan(0.001);
+});
+
+// A variable no rule defines makes its whole declaration invalid: a border or a
+// padding disappears without an error. That is how styles written for another
+// set of tokens break when the two are merged.
+test("every custom property the stylesheets read is defined (#204)", async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "サーバー", level: 1 }),
+  ).toBeVisible();
+  const missing = await page.evaluate(() => {
+    const css = [...document.styleSheets]
+      .flatMap((sheet) => [...sheet.cssRules])
+      .map((rule) => rule.cssText)
+      .join("\n");
+    const defined = new Set(
+      [...css.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]),
+    );
+    // Without a fallback only. Radix sets its own on the element it positions.
+    return [
+      ...new Set([...css.matchAll(/var\((--[\w-]+)\)/g)].map((m) => m[1]!)),
+    ].filter((name) => !defined.has(name) && !name.startsWith("--radix-"));
+  });
+  expect(missing).toEqual([]);
 });
 
 test("the typeface is served by the app itself, and IDs use the device's monospace (#204)", async ({

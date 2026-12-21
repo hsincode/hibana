@@ -44,6 +44,7 @@ import { turnSelection, ultracodeActive } from "../ultracode";
 const WORKSPACE = [
   "anthropic-workspace-haiku-5-5",
   "anthropic-workspace-sonnet-5-5",
+  "anthropic-workspace-sonnet-5-6",
   "anthropic-workspace-opus-5-5",
 ];
 /** The Workspace presets this user may newly pick, in catalog order. */
@@ -64,7 +65,7 @@ const env = (extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv => ({
   WORKFLOW_MAX_CONCURRENT_AGENTS: "8",
   ...extra,
 });
-/** A bot whose owner set the Workspace key and published the three presets,
+/** A bot whose owner set the Workspace key and published its presets,
  *  which is what production looks like once the provider is in use. `owner`
  *  has the plan the presets need; `member` is a free user. */
 const published = (extra: NodeJS.ProcessEnv = {}) => {

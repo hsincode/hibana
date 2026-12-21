@@ -526,11 +526,12 @@ test("Service Tier reaches OpenAI chat and Responses and Codex gateways but stay
   }
 });
 
-test("Opus 5.5 and Sonnet 5.5 get adaptive thinking instead of a fixed budget on Kiro and Claude Max", async () => {
+test("Opus 5.5 and Sonnet 5.5 / 5.6 get adaptive thinking instead of a fixed budget on Kiro and Claude Max", async () => {
   for (const [provider, model] of [
     ["claude_kiro", "claude-opus-5-5"],
     ["claude_max", "claude-opus-5-5"],
     ["claude_kiro", "claude-sonnet-5-5"],
+    ["claude_kiro", "claude-sonnet-5-6"],
   ] as const) {
     const cfg = loadConfig({
       CLAUDE_KIRO_API_KEY: "fixture",
@@ -557,6 +558,56 @@ test("Opus 5.5 and Sonnet 5.5 get adaptive thinking instead of a fixed budget on
       expect(body.output_config).toEqual({ effort: wire });
       expect(body.reasoning_effort).toBeUndefined();
     }
+  }
+});
+
+test("Sonnet 5.6 gets the request shape its migration guide asks for on Anthropic (#221)", async () => {
+  let body: Json = {};
+  let headers: Record<string, string> = {};
+  const client = new LlmClient(
+    loadConfig({ ANTHROPIC_API_KEY: "fixture", LLM_TEMPERATURE: "0.3" }),
+    async (_url, init) => {
+      body = JSON.parse(String(init?.body));
+      headers = init?.headers as Record<string, string>;
+      return Response.json({
+        content: [{ type: "text", text: "ok" }],
+        stop_reason: "end_turn",
+      });
+    },
+  );
+  for (const [effort, wire] of [
+    ["high", "high"],
+    ["none", "low"],
+  ] as const) {
+    await client.complete(
+      { provider: "anthropic", model: "claude-sonnet-5-6", effort },
+      [
+        { role: "system", content: "Policy." },
+        { role: "user", content: "Hi" },
+        { role: "developer", content: "Later note." },
+      ],
+      [],
+    );
+    expect(body.model).toBe("claude-sonnet-5-6");
+    // `disabled`, a budget and `between_tools` are all HTTP 400.
+    expect(body.thinking).toEqual({
+      type: "adaptive",
+      block_binding: { prefix_mismatch_behavior: "drop_block" },
+    });
+    expect(headers["anthropic-beta"]).toBe(
+      "thinking-binding-controls-2026-08-01",
+    );
+    expect(body.output_config).toEqual({ effort: wire });
+    for (const key of ["temperature", "top_p", "top_k", "tool_choice"])
+      expect(body[key]).toBeUndefined();
+    // Thinking always counts toward the limit.
+    expect(body.max_tokens).toBe(65536);
+    // A later system message stays where it is instead of changing `system`.
+    expect((body.system as Json[])[0]!.text).toBe("Policy.");
+    expect((body.messages as Json[]).map((m) => m.role)).toEqual([
+      "user",
+      "system",
+    ]);
   }
 });
 

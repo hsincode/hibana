@@ -96,6 +96,15 @@ export const MODEL_PRESETS = [
     label: "Claude Kiro / Claude Sonnet 5.5",
     published: false,
   },
+  // Released by Anthropic on 2026-12-21; not checked on the Kiro gateway (#221).
+  {
+    id: "sonnet-5-6",
+    provider: "claude_kiro",
+    model: "claude-sonnet-5-6",
+    name: "Claude Sonnet 5.6",
+    label: "Claude Kiro / Claude Sonnet 5.6",
+    published: false,
+  },
   // Claude Max: own account/key (`CLAUDE_MAX_API_KEY`). Premium / Moderator /
   // Administrator only — PATCH and the dashboard picker both check `min_role`.
   // Catalog id stays `fable-5` after the wire id moved to `claude-fable-5-1`
@@ -142,6 +151,14 @@ export const MODEL_PRESETS = [
     model: "claude-sonnet-5-5",
     name: "Claude Sonnet 5.5",
     label: "Anthropic / Claude Sonnet 5.5",
+    min_role: "premium",
+  },
+  {
+    id: "anthropic-sonnet-5-6",
+    provider: "anthropic",
+    model: "claude-sonnet-5-6",
+    name: "Claude Sonnet 5.6",
+    label: "Anthropic / Claude Sonnet 5.6",
     min_role: "premium",
   },
   {
@@ -205,6 +222,15 @@ export const MODEL_PRESETS = [
     model: "claude-sonnet-5-5",
     name: "Claude Sonnet 5.5",
     label: "Anthropic Workspace / Claude Sonnet 5.5",
+    min_role: "premium",
+    published: false,
+  },
+  {
+    id: "anthropic-workspace-sonnet-5-6",
+    provider: "anthropic_workspace",
+    model: "claude-sonnet-5-6",
+    name: "Claude Sonnet 5.6",
+    label: "Anthropic Workspace / Claude Sonnet 5.6",
     min_role: "premium",
     published: false,
   },
@@ -730,6 +756,13 @@ export const ANTHROPIC_PRICES: Record<
     output: 20,
   },
   "claude-sonnet-5-5": {
+    input: 2,
+    cache_write_1h: 4,
+    cache_read: 0.1,
+    output: 10,
+  },
+  // Sonnet 5.6 row read 2026-12-21 from the same page.
+  "claude-sonnet-5-6": {
     input: 2,
     cache_write_1h: 4,
     cache_read: 0.1,

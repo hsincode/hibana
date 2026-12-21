@@ -101,6 +101,8 @@ test("the routing table is the five levels of #35, without Sonnet, and never use
     "auto",
     "claude-haiku-5-5",
     "claude-sonnet-5-5",
+    // Picked by hand only: the routing still asks for Sonnet 5.5 (#221).
+    "claude-sonnet-5-6",
     "claude-opus-5-5",
     "claude-fable-5-2",
     // Unreleased and unpublished (#79); the routing above never picks them.
@@ -652,6 +654,7 @@ test("Anthropic turns run without subagents, whatever the stored mode", async ()
     "anthropic-auto",
     "anthropic-haiku-5-5",
     "anthropic-sonnet-5-5",
+    "anthropic-sonnet-5-6",
     "anthropic-opus-5-5",
   ]) {
     await runtime.patch(

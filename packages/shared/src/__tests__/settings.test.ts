@@ -773,6 +773,7 @@ test("Text Generation Model is a server setting: Haiku 5.5 medium by default, An
   // Anthropic API presets other than Auto; not Workspace, not other providers.
   expect(isTextModelPreset("anthropic-haiku-5-5")).toBe(true);
   expect(isTextModelPreset("anthropic-sonnet-5-5")).toBe(true);
+  expect(isTextModelPreset("anthropic-sonnet-5-6")).toBe(true);
   expect(isTextModelPreset("anthropic-opus-5-5")).toBe(true);
   expect(isTextModelPreset("anthropic-auto")).toBe(false);
   expect(isTextModelPreset("anthropic-workspace-haiku-5-5")).toBe(false);

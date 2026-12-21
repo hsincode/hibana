@@ -446,7 +446,7 @@
           },
           "model": {
             "type": "string",
-            "description": "deepseek-flash | gpt-6-luna | grok-4.5 | grok-4.6 | claude-opus-5 | claude-sonnet-5 | claude-fable-5-2 | claude-opus-5-5 | claude-sonnet-5-5 | gemini-3.7-flash | gpt-6.1-sol (pair with provider= — DeepSeek official takes images under `deepseek-flash`. grok-4.5/4.6 on grok_free and grok_heavy; gpt-6.1-sol and gpt-6-luna on codex_plus, codex_pro, and chatgpt; claude-opus-5 and claude-sonnet-5 are claude_kiro; claude-opus-5-5 is claude_kiro (unpublished) and claude_max; claude-sonnet-5-5 is claude_kiro (unpublished); claude-fable-5-2 is claude_max)"
+            "description": "deepseek-flash | gpt-6-luna | grok-4.5 | grok-4.6 | claude-opus-5 | claude-sonnet-5 | claude-fable-5-2 | claude-opus-5-5 | claude-sonnet-5-5 | claude-sonnet-5-6 | gemini-3.7-flash | gpt-6.1-sol (pair with provider= — DeepSeek official takes images under `deepseek-flash`. grok-4.5/4.6 on grok_free and grok_heavy; gpt-6.1-sol and gpt-6-luna on codex_plus, codex_pro, and chatgpt; claude-opus-5 and claude-sonnet-5 are claude_kiro; claude-opus-5-5 is claude_kiro (unpublished) and claude_max; claude-sonnet-5-5 and claude-sonnet-5-6 are claude_kiro (unpublished); claude-fable-5-2 is claude_max)"
           },
           "effort": {
             "type": "string",

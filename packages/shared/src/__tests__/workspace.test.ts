@@ -40,6 +40,7 @@ import {
 const WORKSPACE = [
   "anthropic-workspace-haiku-5-5",
   "anthropic-workspace-sonnet-5-5",
+  "anthropic-workspace-sonnet-5-6",
   "anthropic-workspace-opus-5-5",
   // Unreleased, wired ahead of launch.
   "anthropic-workspace-opus-5-6",
@@ -56,6 +57,7 @@ test("the Workspace presets are unpublished, Premium-floor and server-shared, Ha
   expect(presets.map((p): string => p.model)).toEqual([
     "claude-haiku-5-5",
     "claude-sonnet-5-5",
+    "claude-sonnet-5-6",
     "claude-opus-5-5",
     "claude-opus-5-6",
     "claude-fable-5-5",
@@ -129,6 +131,7 @@ test("Ultra applies to Workspace only on Haiku 5.5", () => {
   expect(WORKSPACE_ULTRA_MODEL).toBe("claude-haiku-5-5");
   expect(ultraSupported(workspace("claude-haiku-5-5"))).toBe(true);
   expect(ultraSupported(workspace("claude-sonnet-5-5"))).toBe(false);
+  expect(ultraSupported(workspace("claude-sonnet-5-6"))).toBe(false);
   expect(ultraSupported(workspace("claude-opus-5-5"))).toBe(false);
   // Elsewhere it says what was already so: an Anthropic turn has no subagents (#35).
   expect(

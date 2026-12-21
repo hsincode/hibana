@@ -43,6 +43,16 @@ test("prices each token kind at its own rate", () => {
       output: 100_000,
     }),
   ).toBeCloseTo(0.6 + 0.4 + 0.06 + 1.0, 10);
+  // Sonnet 5.6 costs the same: the five-minute write is $2.50.
+  expect(
+    anthropicCost("claude-sonnet-5-6", {
+      prompt: 1_000_000,
+      cache_read: 600_000,
+      cache_write: 200_000,
+      cache_write_5m: 100_000,
+      output: 100_000,
+    }),
+  ).toBeCloseTo(0.4 + 0.25 + 0.4 + 0.06 + 1.0, 10);
   expect(
     anthropicCost("claude-opus-5-5", {
       prompt: 1_000_000,

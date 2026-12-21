@@ -30,14 +30,15 @@ import {
 import { downloadPublic } from "./network";
 export { retryDelay } from "./llm-request";
 
-// Claude Opus 5.5, Sonnet 5.5 and the Fable / Mythos 5 line reject a fixed
+// Claude Opus 5.5, Sonnet 5.5 / 5.6 and the Fable / Mythos 5 line reject a fixed
 // `budget_tokens`, `thinking.type=disabled` and sampling parameters with HTTP
 // 400. Depth is set only through `output_config.effort`. (Sonnet 5.5's own
-// thinking-off mode, `between_tools`, is not used; effort none maps to low.)
+// thinking-off mode, `between_tools`, is not used, and Sonnet 5.6 rejects it;
+// effort none maps to low.)
 // Opus 5.6 is unreleased and its rules are not known (#79): it is sent what
 // Opus 5.5 is, which every 5-series model accepts.
 export const adaptiveOnlyClaude = (model: string) =>
-  /claude-(opus-5-[56]|sonnet-5-5|fable-5|mythos-5)/.test(model);
+  /claude-(opus-5-[56]|sonnet-5-[56]|fable-5|mythos-5)/.test(model);
 // Every Claude 5-series model rejects `budget_tokens` and sampling parameters;
 // Opus 5 and Sonnet 5 still accept `thinking.type=disabled`.
 const claude5 = (model: string) =>
@@ -250,7 +251,7 @@ export function toResponses(messages: Message[]): {
 // pre-4.8 models return HTTP 400 for it, so they keep every instruction in the
 // top-level `system` as before.
 export const midConversationSystem = (model: string) =>
-  /claude-(opus-5|opus-4-8|fable-5|mythos-5|sonnet-5-5)/.test(model);
+  /claude-(opus-5|opus-4-8|fable-5|mythos-5|sonnet-5-[56])/.test(model);
 export function toAnthropic(
   messages: Message[],
   midSystem = true,

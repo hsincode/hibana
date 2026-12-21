@@ -261,13 +261,11 @@ test("the bot's own surface on Anthropic defers most integration tools", () => {
   expect(deferrable.length).toBeGreaterThan(tools.length / 2);
 });
 
-test("Fable 5.2 is in the tool search table on Anthropic only", () => {
-  expect(
-    toolSearchFor({ provider: "anthropic", model: "claude-fable-5-2" }),
-  ).toBe(true);
-  expect(
-    toolSearchFor({ provider: "claude_max", model: "claude-fable-5-2" }),
-  ).toBe(false);
+test("Fable 5.2 and Sonnet 5.6 are in the tool search table on Anthropic only", () => {
+  for (const model of ["claude-fable-5-2", "claude-sonnet-5-6"]) {
+    expect(toolSearchFor({ provider: "anthropic", model })).toBe(true);
+    expect(toolSearchFor({ provider: "claude_max", model })).toBe(false);
+  }
 });
 
 // Production, 2026-11-14: an administrator's search loaded the home VPN tools,

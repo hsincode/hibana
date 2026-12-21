@@ -281,6 +281,8 @@ describe("authz", () => {
       "anthropic-fable-5-5",
       "anthropic-workspace-opus-5-6",
       "anthropic-workspace-fable-5-5",
+      "sonnet-5-6",
+      "anthropic-workspace-sonnet-5-6",
     ])
       expect(freeIds).not.toContain(id);
     expect(freeIds).not.toContain("gemini-3.8-flash");
@@ -299,6 +301,8 @@ describe("authz", () => {
     // GPT-6.3 Astra ships published on the ids wired for it (2026-12-11).
     expect(freeIds).toContain("plus-astra");
     expect(freeIds).toContain("pro-astra");
+    // Sonnet 5.6 (#221): published on the Anthropic API, held to Premium there.
+    expect(freeIds).toContain("anthropic-sonnet-5-6");
 
     const admin = await app.handle(
       req("/api/catalog", { cookie: "sess-admin" }),
@@ -312,6 +316,12 @@ describe("authz", () => {
     expect(byId["opus-5-5"]?.published).toBe(false);
     expect(byId["sonnet-5-5"]?.published).toBe(false);
     expect(byId["sonnet-5-5"]?.model).toBe("claude-sonnet-5-5");
+    for (const id of ["sonnet-5-6", "anthropic-workspace-sonnet-5-6"]) {
+      expect(byId[id]?.published).toBe(false);
+      expect(byId[id]?.model).toBe("claude-sonnet-5-6");
+    }
+    expect(byId["anthropic-sonnet-5-6"]?.published).toBe(true);
+    expect(byId["anthropic-sonnet-5-6"]?.model).toBe("claude-sonnet-5-6");
     expect(byId["grok-4.7-heavy"]?.published).toBe(false);
     expect(byId["anthropic-opus-5-6"]?.published).toBe(false);
     expect(byId["anthropic-opus-5-6"]?.model).toBe("claude-opus-5-6");
@@ -373,6 +383,8 @@ describe("authz", () => {
     expect(body.unpublished_presets).toContain("gemini-3.8-flash");
     expect(body.unpublished_presets).toContain("opus-5-5");
     expect(body.unpublished_presets).toContain("sonnet-5-5");
+    expect(body.unpublished_presets).toContain("sonnet-5-6");
+    expect(body.unpublished_presets).not.toContain("anthropic-sonnet-5-6");
     expect(body.unpublished_presets).toContain("gemini-4-pro");
     expect(body.unpublished_presets).toContain("gemini-4-flash");
     expect(body.unpublished_presets).not.toContain("plus-astra");
@@ -431,12 +443,14 @@ describe("authz", () => {
       "anthropic-auto",
       "anthropic-haiku-5-5",
       "anthropic-sonnet-5-5",
+      "anthropic-sonnet-5-6",
       "anthropic-opus-5-5",
       "anthropic-fable-5-2",
       "anthropic-opus-5-6",
       "anthropic-fable-5-5",
       "anthropic-workspace-haiku-5-5",
       "anthropic-workspace-sonnet-5-5",
+      "anthropic-workspace-sonnet-5-6",
       "anthropic-workspace-opus-5-5",
       "anthropic-workspace-opus-5-6",
       "anthropic-workspace-fable-5-5",

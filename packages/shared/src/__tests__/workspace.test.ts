@@ -42,8 +42,8 @@ const WORKSPACE = [
   "anthropic-workspace-sonnet-5-5",
   "anthropic-workspace-sonnet-5-6",
   "anthropic-workspace-opus-5-5",
-  // Unreleased, wired ahead of launch.
   "anthropic-workspace-opus-5-6",
+  // Unreleased, wired ahead of launch.
   "anthropic-workspace-fable-5-5",
 ];
 const workspace = (model: string) => ({ provider: WORKSPACE_PROVIDER, model });

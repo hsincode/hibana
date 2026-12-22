@@ -30,13 +30,11 @@ import {
 import { downloadPublic } from "./network";
 export { retryDelay } from "./llm-request";
 
-// Claude Opus 5.5, Sonnet 5.5 / 5.6 and the Fable / Mythos 5 line reject a fixed
-// `budget_tokens`, `thinking.type=disabled` and sampling parameters with HTTP
-// 400. Depth is set only through `output_config.effort`. (Sonnet 5.5's own
-// thinking-off mode, `between_tools`, is not used, and Sonnet 5.6 rejects it;
-// effort none maps to low.)
-// Opus 5.6 is unreleased and its rules are not known (#79): it is sent what
-// Opus 5.5 is, which every 5-series model accepts.
+// Claude Opus 5.5 / 5.6, Sonnet 5.5 / 5.6 and the Fable / Mythos 5 line reject a
+// fixed `budget_tokens`, `thinking.type=disabled` and sampling parameters with
+// HTTP 400. Depth is set only through `output_config.effort`. (Sonnet 5.5's own
+// thinking-off mode, `between_tools`, is not used, and Opus 5.6 and Sonnet 5.6
+// reject it; effort none maps to low.)
 export const adaptiveOnlyClaude = (model: string) =>
   /claude-(opus-5-[56]|sonnet-5-[56]|fable-5|mythos-5)/.test(model);
 // Every Claude 5-series model rejects `budget_tokens` and sampling parameters;

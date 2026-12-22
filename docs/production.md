@@ -281,7 +281,7 @@ bot は、会話履歴と Auto Routing の経路を `/var/lib/hibana/conversatio
 
 1. （勧め）Anthropic Console に、Workspace 専用の workspace を作り、その spend limit を設定します。bot が壊れても効く歯止めになります。Files API のファイルは同じ workspace のどの鍵からも読めるので、`ANTHROPIC_API_KEY` と同じ workspace に置くと、ファイルが分かれません（[spend limit](https://platform.claude.com/docs/en/api/rate-limits)、[Files API](https://platform.claude.com/docs/en/build-with-claude/files)。workspace の spend limit がセッションの稼働時間の料金にも効くかは未確認です）
 2. その workspace の API キーを、`/etc/hibana/bot.env` に `ANTHROPIC_WORKSPACE_API_KEY=` として置き、`systemctl restart hibana` します。`ANTHROPIC_API_KEY` は代わりになりません
-3. 対応した版の bot が動いていることを確かめてから、Web の `/models` で 4 つのプリセット（Anthropic Workspace / Claude Haiku 5.5・Sonnet 5.5・Sonnet 5.6・Opus 5.5）を公開します
+3. 対応した版の bot が動いていることを確かめてから、Web の `/models` で 5 つのプリセット（Anthropic Workspace / Claude Haiku 5.5・Sonnet 5.5・Sonnet 5.6・Opus 5.5・Opus 5.6）を公開します
 
 - エージェント 2 つと environment 1 つは、最初のターンで作り、ID を `/var/lib/hibana/anthropic_workspace_resources.json` に保存します。起動時には作りません
 - 設定 API を使わない bot（`WEB_API_URL` なし）には、手順 3 の公開の手段がありません。その構成では、Workspace のプリセットは常に非公開・Premium 以上として扱われ、`runtime_state.json` を手で書き換えて公開しても、起動のたびに非公開へ戻ります（Web の構成で公開済みだった bot を、`WEB_API_URL` なしに切り替えた場合も同じです）。Workspace を使えるのは、`PROVIDER=anthropic_workspace` を bot の既定にしたときだけです。本番の構成（`WEB_API_URL` あり）は変わりません

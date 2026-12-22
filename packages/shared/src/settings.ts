@@ -360,7 +360,9 @@ export const emptyGuild = (): GuildRow => ({
 
 export function modelEffort(model: string): string {
   if (model === "ox-alpha-free") return "default";
-  if (model.includes("fable")) return "medium";
+  // Opus 5.6: the level its prompting guide says to start from (#224). Keep
+  // in step with `recommendedEffort` in apps/bot/src/config.ts.
+  if (/fable|opus-5-6/.test(model)) return "medium";
   return /gpt-|deepseek/.test(model) ? "max" : "high";
 }
 

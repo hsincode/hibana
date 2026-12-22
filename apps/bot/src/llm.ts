@@ -333,6 +333,10 @@ export type Completion = {
   incomplete: boolean;
   /** Anthropic `pause_turn`: the server tool loop stopped and can be resumed. */
   paused?: boolean;
+  /** Anthropic with progress updates (#224): what the model wrote for the
+   *  person watching, its updates and its text in the order they came.
+   *  Absent when it wrote nothing, or when updates were not asked for. */
+  progress?: string;
 };
 export function normalizeUsage(raw: Json = {}): Usage {
   const cacheRead = Number(
@@ -507,6 +511,24 @@ export type RequestRecord = {
  *  and this covers what still changes: the tool list, a deploy, a summary, a
  *  trim, a resumed checkpoint and conversations stored before. */
 const THINKING_BINDING_BETA = "thinking-binding-controls-2026-08-01";
+/** The notes these models write between tool calls (#224). Longer than a
+ *  sentence or two, they come as thinking blocks, which are empty unless the
+ *  request asks for them; the blocks that hold reasoning stay empty either
+ *  way. The models are those of the documentation's table (checked
+ *  2026-12-22), so Haiku and unreleased ids are left out.
+ *  Source: https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates */
+const PROGRESS_UPDATES_BETA = "thinking-display-updates-2026-08-18";
+const PROGRESS_UPDATES =
+  /^claude-(fable-5(-[12])?|mythos-5-[12]|opus-5-[56]|sonnet-5-[56])(-\d{8})?$/;
+/** Only for a response to a request that asked for updates: without that, text
+ *  in a thinking block is reasoning. */
+const progressText = (content: unknown) =>
+  (Array.isArray(content) ? (content as Json[]) : [])
+    .map((b) =>
+      b.type === "thinking" ? b.thinking : b.type === "text" ? b.text : "",
+    )
+    .filter((t): t is string => typeof t === "string" && !!t.trim())
+    .join("\n");
 /** `input_transformations`: one entry per block. Types and reasons the API
  *  adds later are not counted. */
 function thinkingDrops(
@@ -698,6 +720,7 @@ export class LlmClient {
     let body: Json;
     let path: string;
     let referencesRemoved = 0;
+    let updates = false;
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
       Authorization: `Bearer ${endpoint.apiKey}`,
@@ -802,10 +825,15 @@ export class LlmClient {
         // Anthropic's own API only: the gateway behind Claude Max has not
         // been checked for the header or the field. `disabled` rejects it.
         if (selection.provider === "anthropic") {
-          headers["anthropic-beta"] = THINKING_BINDING_BETA;
-          (body.thinking as Json).block_binding = {
-            prefix_mismatch_behavior: "drop_block",
-          };
+          updates = PROGRESS_UPDATES.test(selection.model);
+          headers["anthropic-beta"] = [
+            THINKING_BINDING_BETA,
+            ...(updates ? [PROGRESS_UPDATES_BETA] : []),
+          ].join(",");
+          Object.assign(body.thinking as Json, {
+            block_binding: { prefix_mismatch_behavior: "drop_block" },
+            ...(updates && { display: "updates" }),
+          });
         }
       }
       // Top-level automatic caching moves a second breakpoint to the last
@@ -951,7 +979,9 @@ export class LlmClient {
           usageReported = Object.keys((data.usage ?? {}) as Json).length > 0;
           if (protocol === "anthropic")
             drops = thinkingDrops(data.input_transformations);
-          return parseCompletion(data, protocol);
+          const parsed = parseCompletion(data, protocol);
+          const progress = updates && progressText(data.content);
+          return progress ? { ...parsed, progress } : parsed;
         },
         signal: options.signal,
         requestRetries: this.config.llmRequestRetries,
@@ -1014,9 +1044,13 @@ export class LlmClient {
       );
       const usage = { ...completion.usage };
       addUsage(usage, next.usage);
+      const progress = [completion.progress, next.progress]
+        .filter(Boolean)
+        .join("\n");
       return {
         ...next,
         usage,
+        ...(progress && { progress }),
         message: {
           ...next.message,
           content: [completion.message.content, next.message.content]

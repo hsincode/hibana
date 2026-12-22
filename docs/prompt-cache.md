@@ -76,7 +76,7 @@ Anthropic のプロバイダー（`anthropic`、Claude Max）へのリクエス�
 - 会話の最初のターンの節を、会話と一緒に保存する（`conversations.db` の `history_channels.opening`）。以後のターンは、保存した節から冒頭を作る
 - そのターンの設定と違う節があれば、その節の今の内容を、ユーザーのメッセージの後ろに足す。ポリシーの節はまとめて 1 つの user メッセージ（`# AGENTS.md instructions update`）、メモの節は 1 つずつ、履歴に残る developer のメモ。足したメッセージは、そのターンと一緒に履歴に残る
 - どの節が今どの内容かは、保存した節と、履歴に残っている変更のメッセージから決める。同じ設定が続く間は何も足さない。要約や切り詰めで変更のメッセージが履歴から消えたら、次のターンでもう一度足す
-- 先頭の system（`prompts/harness/codex.md` と環境の説明）は保存しない。配信で変わったら、新しい内容を送る
+- 先頭の system（`anthropic` は `prompts/harness/anthropic.md`、ほかは `prompts/harness/codex.md` と環境の説明。[anthropic-prompt.md](anthropic-prompt.md)）は保存しない。配信で変わったら、新しい内容を送る
 - 会話を始め直したとき（`/clear`、モデルの変更、スレッドの期限切れ、設定の変更による消去）は、保存した節も消える。次のターンの設定が、新しい会話の冒頭になる
 - この仕組みより前に保存された会話は、最初の冒頭が記録に無い。次のターンの設定を冒頭として保存し、そこから同じように扱う
 - Anthropic Workspace のターンは対象外（冒頭を送らない）

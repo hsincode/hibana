@@ -526,11 +526,12 @@ test("a request to the Anthropic API lets the API drop a thinking block bound to
     { trace: { channel: "1", agent: "root", round: 0 } },
   );
   expect(sent[0]!.headers["anthropic-beta"]).toBe(
-    "thinking-binding-controls-2026-08-01",
+    "thinking-binding-controls-2026-08-01,thinking-display-updates-2026-08-18",
   );
   expect(sent[0]!.body.thinking).toEqual({
     type: "adaptive",
     block_binding: { prefix_mismatch_behavior: "drop_block" },
+    display: "updates",
   });
   expect(records[0]).toMatchObject({
     thinking_dropped: 2,

@@ -115,4 +115,6 @@ Service Tier は auto / default / priority / flex / ultrafast を設定でき、
 協調ツール、サブエージェントのモデル・effort 設定、履歴継承と検証範囲は
 [Multi-Agent V2](docs/multi-agent.md) を参照してください。
 
+Anthropic API のターンのシステムプロンプト・effort の推奨値・途中経過の表示は [anthropic-prompt.md](docs/anthropic-prompt.md) を参照してください。
+
 PCの画像生成連携とサービス操作は [local-image-generation.md](docs/local-image-generation.md) を参照してください。

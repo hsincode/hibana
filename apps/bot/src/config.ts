@@ -163,7 +163,9 @@ export function recommendedEffort(
   provider: string,
 ): string | undefined {
   if (model === "ox-alpha-free") return undefined;
-  if (model.includes("fable")) return "medium";
+  // Opus 5.6: the level its prompting guide says to start from (#224). Keep
+  // in step with `modelEffort` in packages/shared/src/settings.ts.
+  if (/fable|opus-5-6/.test(model)) return "medium";
   if (/gpt-|deepseek/.test(model)) return "max";
   return "high";
 }

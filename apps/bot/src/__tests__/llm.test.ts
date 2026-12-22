@@ -595,9 +595,10 @@ test("Sonnet 5.6 and Opus 5.6 get the request shape their migration guides ask f
       expect(body.thinking).toEqual({
         type: "adaptive",
         block_binding: { prefix_mismatch_behavior: "drop_block" },
+        display: "updates",
       });
       expect(headers["anthropic-beta"]).toBe(
-        "thinking-binding-controls-2026-08-01",
+        "thinking-binding-controls-2026-08-01,thinking-display-updates-2026-08-18",
       );
       expect(body.output_config).toEqual({ effort: wire });
       for (const key of ["temperature", "top_p", "top_k", "tool_choice"])

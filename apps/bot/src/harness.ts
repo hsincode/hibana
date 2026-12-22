@@ -291,6 +291,20 @@ const NOTE_ENDED: Record<string, string> = {
   jev: "Jev evaluation is no longer enabled. mcp__agent__run_jev is unavailable, and the earlier instructions about it no longer apply.",
 };
 
+/** The system text by provider. Anthropic's own API gets a prompt written for
+ *  Claude and for what this harness does (decision record: #224,
+ *  docs/anthropic-prompt.md); it says itself what the Environment section
+ *  adds to the shared one. Every other provider keeps the shared prompt. A
+ *  child that another provider's parent starts on `anthropic` is sent its
+ *  parent's (multi-agent-policy.ts `forkMessages`). */
+async function systemPrompt(provider: string): Promise<string> {
+  const file = (name: string) =>
+    readFile(join(import.meta.dir, "../prompts/harness", name), "utf8");
+  if (provider === "anthropic") return file("anthropic.md");
+  const shared = await file("codex.md");
+  return `${shared}\n\n# Environment\nCWD: /workspace\nRuntime: Hibana Discord bot; use available function tools. Integration tools are preloaded with mcp__ names.\nBatch independent web searches, fetches, file reads and Jev evaluations in the same tool-call turn to overlap waiting time. The runtime executes approved read tools concurrently, up to six at once. Keep dependent calls in later turns; mutations, shell commands, browser actions and unknown tools are executed sequentially. When Jev action-selection mode is on, prepare independent search/read candidates with parallel=true and explicit depends_on prerequisites. Use asynchronous subagents for independent work under the active delegation policy, and continue useful work before waiting.\n${FINAL_MESSAGE_CONTRACT}\n`;
+}
+
 /** What a turn's settings make of the conversation's opening: the system
  *  text, which follows the deployed prompt, and the sections that depend on
  *  who is speaking and on what is stored. */
@@ -310,9 +324,7 @@ export async function promptSections(
     ? ""
     : (await read(runtime.config.personaFile)) ||
       "You are Hibana (火花), a helpful Discord assistant. Respond naturally in Japanese unless asked otherwise.";
-  const system = await read(
-    join(import.meta.dir, "../prompts/harness/codex.md"),
-  );
+  const system = await systemPrompt(settings.selection.provider);
   const delegation =
     runtime.config.toolsEnabled &&
     runtime.config.subagentEnabled &&
@@ -322,7 +334,7 @@ export async function promptSections(
     : // Supersede any Ultra instructions retained in conversation history.
       "<multi_agent_mode>Subagents are disabled for this turn. Complete the task yourself without spawning or contacting agents.</multi_agent_mode>";
   return {
-    system: `${system}\n\n# Environment\nCWD: /workspace\nRuntime: Hibana Discord bot; use available function tools. Integration tools are preloaded with mcp__ names.\nBatch independent web searches, fetches, file reads and Jev evaluations in the same tool-call turn to overlap waiting time. The runtime executes approved read tools concurrently, up to six at once. Keep dependent calls in later turns; mutations, shell commands, browser actions and unknown tools are executed sequentially. When Jev action-selection mode is on, prepare independent search/read candidates with parallel=true and explicit depends_on prerequisites. Use asynchronous subagents for independent work under the active delegation policy, and continue useful work before waiting.\n${FINAL_MESSAGE_CONTRACT}\n`,
+    system,
     sections: {
       persona,
       operational,

@@ -7,7 +7,7 @@
 |                    | ほかのプロバイダー                                                                                | `anthropic_workspace`                                                                                                       |
 | ------------------ | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | ループを回すもの   | Hibana（`Agent.run`）                                                                             | Anthropic（Managed Agents のセッション）                                                                                    |
-| システムプロンプト | `apps/bot/prompts/harness/codex.md` と `apps/bot/prompt.md`                                       | `apps/bot/prompts/harness/workspace.md`。Haiku Ultra のセッションは `workspace-ultra.md` を後ろに足す                       |
+| システムプロンプト | `apps/bot/prompts/harness/codex.md`（`anthropic` は `anthropic.md`。#224）と `apps/bot/prompt.md` | `apps/bot/prompts/harness/workspace.md`。Haiku Ultra のセッションは `workspace-ultra.md` を後ろに足す                       |
 | ツール             | シェルとファイルのツールと、`mcp__` 名の統合ツール全件                                            | Managed Agents の組み込みの 8 個（`bash`・`read` など）と、Hibana のツール最大 76 個（custom tool。`mcp__` を付けない名前） |
 | 作業領域           | bot の機械の Docker サンドボックス。サーバーの通常のチャンネルは 1 つを共有する                   | Anthropic のクラウドのコンテナ。チャンネル・スレッド・DM ごとに別                                                           |
 | 会話の縮め方       | 古いターンを落とす。スレッドは古い側を要約する                                                    | Anthropic 側が持つ。bot は会話を送り直さない                                                                                |

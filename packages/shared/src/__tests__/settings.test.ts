@@ -775,6 +775,7 @@ test("Text Generation Model is a server setting: Haiku 5.5 medium by default, An
   expect(isTextModelPreset("anthropic-sonnet-5-5")).toBe(true);
   expect(isTextModelPreset("anthropic-sonnet-5-6")).toBe(true);
   expect(isTextModelPreset("anthropic-opus-5-5")).toBe(true);
+  expect(isTextModelPreset("anthropic-opus-5-6")).toBe(true);
   expect(isTextModelPreset("anthropic-auto")).toBe(false);
   expect(isTextModelPreset("anthropic-workspace-haiku-5-5")).toBe(false);
   expect(isTextModelPreset("max-opus-5-5")).toBe(false);

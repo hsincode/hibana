@@ -105,8 +105,9 @@ test("the routing table is the five levels of #35, without Sonnet, and never use
     "claude-sonnet-5-6",
     "claude-opus-5-5",
     "claude-fable-5-2",
-    // Unreleased and unpublished (#79); the routing above never picks them.
+    // Picked by hand only: the routing still uses Opus 5.5 (#79).
     "claude-opus-5-6",
+    // Unreleased and unpublished (#79); the routing above never picks it.
     "claude-fable-5-5",
   ]);
 });

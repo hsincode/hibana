@@ -169,11 +169,6 @@ export const MODEL_PRESETS = [
     label: "Anthropic / Claude Opus 5.5",
     min_role: "premium",
   },
-  // Unreleased SKUs (#79). The wire ids follow Anthropic's naming and are not
-  // confirmed: neither model was in the public model list when they were
-  // wired. Unpublished, so flipping `published` on the admin screen is enough
-  // at launch if the ids hold. `ANTHROPIC_PRICES` has no row for them, so
-  // their requests are counted as unpriced until a price is added by hand.
   {
     id: "anthropic-fable-5-2",
     provider: "anthropic",
@@ -182,6 +177,9 @@ export const MODEL_PRESETS = [
     label: "Anthropic / Claude Fable 5.2",
     min_role: "premium",
   },
+  // Wired ahead of launch (#79) and released by Anthropic on 2026-12-21 under
+  // this id. The catalog default stays unpublished; the admin screen's setting
+  // decides.
   {
     id: "anthropic-opus-5-6",
     provider: "anthropic",
@@ -191,6 +189,10 @@ export const MODEL_PRESETS = [
     min_role: "premium",
     published: false,
   },
+  // Unreleased SKU (#79). The wire id follows Anthropic's naming and is not
+  // confirmed. Unpublished, so flipping `published` on the admin screen is
+  // enough at launch if the id holds. `ANTHROPIC_PRICES` has no row for it, so
+  // its requests are counted as unpriced until a price is added by hand.
   {
     id: "anthropic-fable-5-5",
     provider: "anthropic",
@@ -243,9 +245,9 @@ export const MODEL_PRESETS = [
     min_role: "premium",
     published: false,
   },
-  // The same unreleased SKUs as `anthropic-opus-5-6` and `anthropic-fable-5-5`
-  // above (#79), with the same unconfirmed wire ids. They run without
-  // delegation: Ultra stays Haiku 5.5 only.
+  // The same models as `anthropic-opus-5-6` (released) and
+  // `anthropic-fable-5-5` (unreleased, unconfirmed wire id) above (#79). They
+  // run without delegation: Ultra stays Haiku 5.5 only.
   {
     id: "anthropic-workspace-opus-5-6",
     provider: "anthropic_workspace",
@@ -750,6 +752,13 @@ export const ANTHROPIC_PRICES: Record<
     output: 40,
   },
   "claude-opus-5-5": {
+    input: 4,
+    cache_write_1h: 8,
+    cache_read: 0.2,
+    output: 20,
+  },
+  // Opus 5.6 row read 2026-12-22 from the same page.
+  "claude-opus-5-6": {
     input: 4,
     cache_write_1h: 8,
     cache_read: 0.2,

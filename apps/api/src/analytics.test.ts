@@ -866,12 +866,12 @@ describe("estimate", () => {
   test("usage it cannot price is listed instead of guessed, largest first", () => {
     const { cost_usd, unpriced } = estimate([
       row({
-        model: "claude-opus-5-6",
+        model: "claude-fable-5-5",
         output_tokens: 600,
         uncached_input_tokens: 400,
       }),
       row({ service_tier: "priority", output_tokens: 2000 }),
-      row({ model: "claude-opus-5-6", output_tokens: 500 }),
+      row({ model: "claude-fable-5-5", output_tokens: 500 }),
       // A name that would otherwise reach Object.prototype.
       row({ model: "constructor", output_tokens: 10 }),
       row({ model: null, output_tokens: 0 }),
@@ -879,7 +879,7 @@ describe("estimate", () => {
     expect(cost_usd).toBe(0);
     expect(unpriced).toEqual([
       { model: "claude-opus-5-5", service_tier: "priority", tokens: 2000 },
-      { model: "claude-opus-5-6", service_tier: "standard", tokens: 1500 },
+      { model: "claude-fable-5-5", service_tier: "standard", tokens: 1500 },
       { model: "constructor", service_tier: "standard", tokens: 10 },
     ]);
   });

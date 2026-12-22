@@ -61,6 +61,16 @@ test("prices each token kind at its own rate", () => {
       output: 1_000_000,
     }),
   ).toBeCloseTo(24, 10);
+  // Opus 5.6 costs the same: 200k uncached × $4 + 100k 5m writes × $5 + 100k 1h writes × $8 + 600k reads × $0.20 + 100k output × $20.
+  expect(
+    anthropicCost("claude-opus-5-6", {
+      prompt: 1_000_000,
+      cache_read: 600_000,
+      cache_write: 200_000,
+      cache_write_5m: 100_000,
+      output: 100_000,
+    }),
+  ).toBeCloseTo(0.8 + 0.5 + 0.8 + 0.12 + 2.0, 10);
   // Fable 5.2: 300k uncached × $8 + 100k 1h writes × $16 + 600k reads × $0.20 + 100k output × $40.
   expect(
     anthropicCost("claude-fable-5-2", {

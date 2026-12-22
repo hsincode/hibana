@@ -118,8 +118,9 @@ describe("provider adapters", () => {
     expect(wireEffort("grok-4.6", "ultra")).toBe("xhigh");
     expect(wireEffort("muse-spark-1.3-contributor", "none")).toBe("minimal");
     expect(wireEffort("gpt-6.1-sol", "medium")).toBe("medium");
-    // Unreleased ids, sent what Opus 5.5 / Fable 5.1 are: thinking cannot be off.
+    // Thinking cannot be off on Opus 5.6.
     expect(wireEffort("claude-opus-5-6", "none")).toBe("low");
+    // Unreleased id, sent what Fable 5.1 is.
     expect(wireEffort("claude-fable-5-5", "none")).toBe("low");
     expect(wireEffort("claude-opus-5", "none")).toBe("none");
     expect(wireEffort("gpt-6.1-sol", "ultra")).toBe("max");
@@ -561,7 +562,7 @@ test("Opus 5.5 and Sonnet 5.5 / 5.6 get adaptive thinking instead of a fixed bud
   }
 });
 
-test("Sonnet 5.6 gets the request shape its migration guide asks for on Anthropic (#221)", async () => {
+test("Sonnet 5.6 and Opus 5.6 get the request shape their migration guides ask for on Anthropic (#221, #79)", async () => {
   let body: Json = {};
   let headers: Record<string, string> = {};
   const client = new LlmClient(
@@ -575,40 +576,41 @@ test("Sonnet 5.6 gets the request shape its migration guide asks for on Anthropi
       });
     },
   );
-  for (const [effort, wire] of [
-    ["high", "high"],
-    ["none", "low"],
-  ] as const) {
-    await client.complete(
-      { provider: "anthropic", model: "claude-sonnet-5-6", effort },
-      [
-        { role: "system", content: "Policy." },
-        { role: "user", content: "Hi" },
-        { role: "developer", content: "Later note." },
-      ],
-      [],
-    );
-    expect(body.model).toBe("claude-sonnet-5-6");
-    // `disabled`, a budget and `between_tools` are all HTTP 400.
-    expect(body.thinking).toEqual({
-      type: "adaptive",
-      block_binding: { prefix_mismatch_behavior: "drop_block" },
-    });
-    expect(headers["anthropic-beta"]).toBe(
-      "thinking-binding-controls-2026-08-01",
-    );
-    expect(body.output_config).toEqual({ effort: wire });
-    for (const key of ["temperature", "top_p", "top_k", "tool_choice"])
-      expect(body[key]).toBeUndefined();
-    // Thinking always counts toward the limit.
-    expect(body.max_tokens).toBe(65536);
-    // A later system message stays where it is instead of changing `system`.
-    expect((body.system as Json[])[0]!.text).toBe("Policy.");
-    expect((body.messages as Json[]).map((m) => m.role)).toEqual([
-      "user",
-      "system",
-    ]);
-  }
+  for (const model of ["claude-sonnet-5-6", "claude-opus-5-6"])
+    for (const [effort, wire] of [
+      ["high", "high"],
+      ["none", "low"],
+    ] as const) {
+      await client.complete(
+        { provider: "anthropic", model, effort },
+        [
+          { role: "system", content: "Policy." },
+          { role: "user", content: "Hi" },
+          { role: "developer", content: "Later note." },
+        ],
+        [],
+      );
+      expect(body.model).toBe(model);
+      // `disabled`, a budget and `between_tools` are all HTTP 400.
+      expect(body.thinking).toEqual({
+        type: "adaptive",
+        block_binding: { prefix_mismatch_behavior: "drop_block" },
+      });
+      expect(headers["anthropic-beta"]).toBe(
+        "thinking-binding-controls-2026-08-01",
+      );
+      expect(body.output_config).toEqual({ effort: wire });
+      for (const key of ["temperature", "top_p", "top_k", "tool_choice"])
+        expect(body[key]).toBeUndefined();
+      // Thinking always counts toward the limit.
+      expect(body.max_tokens).toBe(65536);
+      // A later system message stays where it is instead of changing `system`.
+      expect((body.system as Json[])[0]!.text).toBe("Policy.");
+      expect((body.messages as Json[]).map((m) => m.role)).toEqual([
+        "user",
+        "system",
+      ]);
+    }
 });
 
 test("Refuseless gets Chat Completions with only the reasoning efforts it accepts", async () => {

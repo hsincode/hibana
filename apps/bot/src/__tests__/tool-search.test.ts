@@ -106,7 +106,7 @@ test("tool search leaves every other request as it was", async () => {
       { provider: "claude_max", model: "claude-opus-5-5" },
     ],
     // Not in the documentation's model table.
-    [anthropic, { provider: "anthropic", model: "claude-opus-5-6" }],
+    [anthropic, { provider: "anthropic", model: "claude-fable-5-5" }],
     [anthropic, { provider: "anthropic", model: "claude-opus-4-1" }],
   ] as const) {
     const bodies: Json[] = [];
@@ -261,8 +261,12 @@ test("the bot's own surface on Anthropic defers most integration tools", () => {
   expect(deferrable.length).toBeGreaterThan(tools.length / 2);
 });
 
-test("Fable 5.2 and Sonnet 5.6 are in the tool search table on Anthropic only", () => {
-  for (const model of ["claude-fable-5-2", "claude-sonnet-5-6"]) {
+test("Fable 5.2, Sonnet 5.6 and Opus 5.6 are in the tool search table on Anthropic only", () => {
+  for (const model of [
+    "claude-fable-5-2",
+    "claude-sonnet-5-6",
+    "claude-opus-5-6",
+  ]) {
     expect(toolSearchFor({ provider: "anthropic", model })).toBe(true);
     expect(toolSearchFor({ provider: "claude_max", model })).toBe(false);
   }

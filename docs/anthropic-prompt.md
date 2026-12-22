@@ -53,8 +53,16 @@
 
 ガイドにあって入れていないもの: 不要な確認を減らす文（ほかの指示に従いにくくなる副作用がある）、調べすぎを防ぐ文（コーディングには勧められていない）、字数の上限・計算・箇条書きの字下げ・文書の詳しさの文（該当する問題を確認していない）。
 
+## 実 API で確かめたこと（2026-12-22、commit 4ab5221）
+
+`LlmClient` が組み立てたリクエスト（`anthropic.md`、ツール 113 件、effort medium、短いテスト文 1 つ）から `max_tokens`・`stream`・`cache_control` を外し、`/v1/messages/count_tokens`（無料）に送った。
+
+- Opus 5.6・Opus 5.5・Sonnet 5.6・Sonnet 5.5・Fable 5.2: `display: "updates"` と `block_binding` を同時に付けて 200。入力は 12,846〜12,847 トークン
+- Haiku 5.5: `display` なし（この bot が送る形）で 200。入力は 9,350 トークン
+- 対照として、Opus 5.6 のリクエストから beta `thinking-display-updates-2026-08-18` だけを外すと 400（`thinking.adaptive.display: Input should be 'summarized', 'omitted'`）。`count_tokens` がこの項目を検査していることの確認
+
 ## 確かめていないこと
 
-- 実 API での動作。`display: "updates"` と `block_binding` を同時に送るリクエストは、偽の応答でのテストだけ
+- 実 API の `/v1/messages`。途中経過が実際に thinking ブロックで届き、進捗に出ること
 - 新しいシステムプロンプトでの応答の質・トークン数・費用
 - 実際の Discord での途中経過の見え方

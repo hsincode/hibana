@@ -1,6 +1,6 @@
 # Anthropic API のターンのプロンプト
 
-プロバイダー `anthropic` のターンが送るシステムプロンプト・effort・途中経過の設定（判断記録 [#224](https://github.com/hsincode/hibana/issues/224)）。Anthropic Workspace は別の経路で、[anthropic-workspace.md](anthropic-workspace.md) を参照。
+プロバイダー `anthropic` のターンが送るシステムプロンプト・effort・途中経過の設定（判断記録 [#224](https://github.com/hsincode/hibana/issues/224)、返信の長さは [#226](https://github.com/hsincode/hibana/issues/226)）。Anthropic Workspace は別の経路で、[anthropic-workspace.md](anthropic-workspace.md) を参照。
 
 ## システムプロンプト
 
@@ -20,7 +20,15 @@
 
 - Codex CLI のエージェントという前提と、見出しの語数・箇条書きの行数・語調の細かい規則が無い
 - 返信の最後に次の作業を提案するよう求めない
-- 最初のツール呼び出しの前に、何をするかを 1 行で書くよう求める
+- 手順の多い作業では、最初のツール呼び出しの前に、何をするかを 1 行で書くよう求める。1〜2 回の調べもので済むときは書かない（#226）
+
+返信の長さ（#226）:
+
+- 短めを基本にし、チャットで読まれるという理由を添える。長くするのは、詳しさを頼まれたときか、詳細が相手の判断を変えるとき
+- 答えか結果を先に書き、それだけ読んで分かるようにする。頼まれていない詳細は省く。失敗したことと確かめられなかったことは省かない
+- 文は崩さない（きちんとした文で書く）
+- 途中経過の回数の上限は、`anthropic.md` には書かない。`prompt.md` には、どのプロバイダーにも共通の目安（1 ターンに 3 回ほど）がある
+- #224 で分けたときは、`codex.md` にあった簡潔さの指示が抜けていた。`anthropic-prompt.test.ts` が、長さの指示が残っていることを確かめる
 
 ## effort の推奨値
 
@@ -42,14 +50,18 @@
 
 ## 出所
 
-文面はこのリポジトリのために書いたもので、Claude Code のプロンプトの本文と、公開文書の例文は写していない。取得日は 2026-12-22。
+文面はこのリポジトリのために書いたもので、Claude Code のプロンプトの本文と、公開文書の例文は写していない。取得日は 2026-12-22（返信の長さの分は 2026-12-23）。
 
-| 対象                                                                                                        | 参照した公開文書                                                                                     |
-| ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `anthropic.md` の「How a turn works」「Replies in Discord」「Doing the work」「Actions that affect others」 | `workspace.md` の自作の文が土台（出所は [anthropic-workspace.md](anthropic-workspace.md)）           |
-| 最初に何をするかを書く、大きな区切りで知らせる、古い文体の規則を入れない、effort は `medium` から           | <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6> |
-| `display: "updates"`、対応するモデル、ブロックの返し方                                                      | <https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates>                    |
-| 「Where your instructions come from」「Tools」「The workspace」                                             | Hibana のコード（`harness.ts`・`agent.ts`・`tools/sandbox.ts`・`tools/index.ts`）の挙動              |
+| 対象                                                                                                        | 参照した公開文書                                                                                           |
+| ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `anthropic.md` の「How a turn works」「Replies in Discord」「Doing the work」「Actions that affect others」 | `workspace.md` の自作の文が土台（出所は [anthropic-workspace.md](anthropic-workspace.md)）                 |
+| 最初に何をするかを書く、大きな区切りで知らせる、古い文体の規則を入れない、effort は `medium` から           | <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6>       |
+| 短い簡潔さの指示を入れる（effort では返信は確実には短くならない）                                           | <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5>         |
+| 簡単な質問では予定を書かせない                                                                              | <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6>     |
+| 要点を先に、それだけ読んで分かるように書き、不要な詳細を省く                                                | <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2>      |
+| 理由を添える、「〜する」で書く、途中経過を抑える指示を足さない                                              | <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices> |
+| `display: "updates"`、対応するモデル、ブロックの返し方                                                      | <https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates>                          |
+| 「Where your instructions come from」「Tools」「The workspace」                                             | Hibana のコード（`harness.ts`・`agent.ts`・`tools/sandbox.ts`・`tools/index.ts`）の挙動                    |
 
 ガイドにあって入れていないもの: 不要な確認を減らす文（ほかの指示に従いにくくなる副作用がある）、調べすぎを防ぐ文（コーディングには勧められていない）、字数の上限・計算・箇条書きの字下げ・文書の詳しさの文（該当する問題を確認していない）。
 
@@ -64,5 +76,5 @@
 ## 確かめていないこと
 
 - 実 API の `/v1/messages`。途中経過が実際に thinking ブロックで届き、進捗に出ること
-- 新しいシステムプロンプトでの応答の質・トークン数・費用
+- 新しいシステムプロンプトでの応答の質・トークン数・費用。返信の長さの指示（#226）で実際に短くなるか
 - 実際の Discord での途中経過の見え方

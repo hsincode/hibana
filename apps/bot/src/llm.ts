@@ -337,6 +337,9 @@ export type Completion = {
    *  person watching, its updates and its text in the order they came.
    *  Absent when it wrote nothing, or when updates were not asked for. */
   progress?: string;
+  /** Ids of tool calls whose arguments the output limit cut off (#144). They
+   *  carry `{}` and must be answered with an error, never run. */
+  truncatedToolCalls?: string[];
 };
 export function normalizeUsage(raw: Json = {}): Usage {
   const cacheRead = Number(
@@ -449,6 +452,9 @@ export function parseCompletion(
       usage: normalizeUsage(data.usage as Json),
       incomplete: data.stop_reason === "max_tokens",
       paused: data.stop_reason === "pause_turn",
+      ...(Array.isArray(data.truncated_tool_use_ids) && {
+        truncatedToolCalls: data.truncated_tool_use_ids.map(String),
+      }),
     };
   }
   const choice = (data.choices as Json[])?.[0];

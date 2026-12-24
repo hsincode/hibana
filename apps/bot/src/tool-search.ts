@@ -16,11 +16,14 @@ export const TOOL_SEARCH = {
   name: "tool_search_tool_bm25",
 };
 
-// The models in the documentation's compatibility table (checked 2026-10-28).
-// Unreleased ids such as claude-opus-5-6 are not in it and keep every tool
+// The models in the documentation's compatibility table (checked 2026-10-28;
+// Fable / Mythos 5.2 added 2026-11-10). On 2026-12-21 the page had a rule in
+// place of the table, "Claude 4.5 and later models": Sonnet 5.6 added,
+// and Opus 5.6 on 2026-12-22 (the page's own example uses it).
+// Unreleased ids such as claude-fable-5-5 are not in it and keep every tool
 // loaded; a model without the tool would reject the whole request.
 const SUPPORTED =
-  /^claude-(fable-5-1|fable-5|mythos-5-1|mythos-5|opus-5-5|opus-5|sonnet-5-5|sonnet-5|haiku-5-5|opus-4-[5-8]|sonnet-4-[56]|haiku-4-5)(-\d{8})?$/;
+  /^claude-(fable-5-2|fable-5-1|fable-5|mythos-5-2|mythos-5-1|mythos-5|opus-5-6|opus-5-5|opus-5|sonnet-5-6|sonnet-5-5|sonnet-5|haiku-5-5|opus-4-[5-8]|sonnet-4-[56]|haiku-4-5)(-\d{8})?$/;
 
 export function toolSearchFor(selection: Selection): boolean {
   return selection.provider === "anthropic" && SUPPORTED.test(selection.model);
@@ -96,4 +99,48 @@ export function deferTools(tools: Json[]): { tools: Json[]; note?: string } {
       `Some of your tools are not loaded yet. Search for them with ${TOOL_SEARCH.name} before telling the user that something cannot be done. ` +
       `Tools can be found for: ${groups.map((g) => GROUPS[g] ?? g).join("; ")}.`,
   };
+}
+
+/** The copy of `turns` to send, without the search results' references to
+ *  tools this request does not declare, and how many were left out.
+ *
+ *  A search result in the history names the tools it loaded, and Anthropic
+ *  answers HTTP 400 ("Tool reference '…' not found in available tools") when
+ *  one of them is missing from the request's `tools`, deferred or not;
+ *  `drop_block` does not cover it, and a retry fails the same way. The list
+ *  changes within a conversation: the home VPN and VPN tools only an
+ *  administrator gets, the server tools, the sandbox, a deploy. Against the
+ *  real API (`count_tokens`, 2026-11-14): a result with fewer or no
+ *  references, an earlier `tool_use` of a tool not declared, and search blocks
+ *  in a request without the search tool are all accepted.
+ *
+ *  The stored history keeps every reference, so a later request that declares
+ *  the tool again sends the result as it was. The blocks are shared with the
+ *  stored messages and are copied, never changed. */
+export function withDeclaredReferences<T extends { content: Json[] }>(
+  turns: T[],
+  declared: ReadonlySet<string>,
+): { turns: T[]; removed: number } {
+  let removed = 0;
+  const out = turns.map((turn) => {
+    let changed = false;
+    const content = turn.content.map((block) => {
+      const result = block.content as Json | undefined;
+      const references = result?.tool_references;
+      if (
+        block.type !== "tool_search_tool_result" ||
+        !Array.isArray(references)
+      )
+        return block;
+      const kept = (references as Json[]).filter((r) =>
+        declared.has(String(r.tool_name)),
+      );
+      if (kept.length === references.length) return block;
+      removed += references.length - kept.length;
+      changed = true;
+      return { ...block, content: { ...result, tool_references: kept } };
+    });
+    return changed ? { ...turn, content } : turn;
+  });
+  return { turns: out, removed };
 }

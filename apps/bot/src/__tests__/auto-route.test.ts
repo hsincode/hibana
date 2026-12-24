@@ -101,9 +101,13 @@ test("the routing table is the five levels of #35, without Sonnet, and never use
     "auto",
     "claude-haiku-5-5",
     "claude-sonnet-5-5",
+    // Picked by hand only: the routing still asks for Sonnet 5.5 (#221).
+    "claude-sonnet-5-6",
     "claude-opus-5-5",
-    // Unreleased and unpublished (#79); the routing above never picks them.
+    "claude-fable-5-2",
+    // Picked by hand only: the routing still uses Opus 5.5 (#79).
     "claude-opus-5-6",
+    // Unreleased and unpublished (#79); the routing above never picks it.
     "claude-fable-5-5",
   ]);
 });
@@ -393,10 +397,62 @@ test("a Premium user sets the server's Anthropic model and every member uses it"
   };
   expect(runtime.resolve("g1", "member").selection.provider).toBe("codex_plus");
 
-  // A fixed model shares only itself; Claude Max keeps its per-user floor.
+  // A fixed model shares only itself.
   await runtime.patch("g3", { preset: "anthropic-haiku-5-5" }, "owner");
   expect(runtime.canUse("anthropic-haiku-5-5", "g3", "member")).toBe(true);
   expect(runtime.canUse("anthropic-opus-5-5", "g3", "member")).toBe(false);
+});
+
+test("a server's Premium pick serves every member, whatever the preset (#208)", async () => {
+  const runtime = new Runtime(
+    config({
+      CLAUDE_MAX_API_KEY: "max-fixture",
+      CODEX_PRO_API_KEY: "pro-fixture",
+    }),
+  );
+  runtime.snapshot.user_roles.owner = "premium";
+  // Claude Max ships Premium; `pro-sol` is Premium by the dashboard overlay.
+  runtime.snapshot.premium_presets = [
+    ...runtime.snapshot.premium_presets,
+    "pro-sol",
+  ];
+  for (const [guild, id] of [
+    ["g1", "fable-5"],
+    ["g2", "pro-sol"],
+  ] as const) {
+    const preset = MODEL_PRESETS.find((p) => p.id === id)!;
+    expect(runtime.canSelect(id, "member")).toBe(false);
+    await expect(
+      runtime.patch(guild, { preset: id }, "member"),
+    ).rejects.toThrow("unavailable");
+    await runtime.patch(guild, { preset: id }, "owner");
+    expect(runtime.resolve(guild, "member").selection).toMatchObject({
+      provider: preset.provider,
+      model: preset.model,
+    });
+    expect(runtime.canUse(id, guild, "member")).toBe(true);
+    expect(() =>
+      assertChildSelection(
+        runtime,
+        { ...context(), guildId: guild },
+        { provider: preset.provider, model: preset.model },
+      ),
+    ).not.toThrow();
+  }
+  // Only the server's own pick, and not in another server or a DM.
+  expect(runtime.canUse("max-opus-5-5", "g1", "member")).toBe(false);
+  expect(runtime.canUse("fable-5", "g2", "member")).toBe(false);
+  expect(runtime.canUse("fable-5", undefined, "member")).toBe(false);
+  // A member's own row is still held to the member's role.
+  runtime.snapshot.user_overrides.member = {
+    ...runtime.snapshot.user_overrides.member!,
+    selection: {
+      provider: "claude_max",
+      model: "claude-fable-5-2",
+      effort: "high",
+    },
+  };
+  expect(runtime.resolve("g1", "member").selection.provider).toBe("codex_plus");
 });
 
 test("a child asked for the auto preset keeps the parent's route or runs the fallback", async () => {
@@ -599,6 +655,7 @@ test("Anthropic turns run without subagents, whatever the stored mode", async ()
     "anthropic-auto",
     "anthropic-haiku-5-5",
     "anthropic-sonnet-5-5",
+    "anthropic-sonnet-5-6",
     "anthropic-opus-5-5",
   ]) {
     await runtime.patch(

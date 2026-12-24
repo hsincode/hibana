@@ -7,7 +7,7 @@
 |                    | ほかのプロバイダー                                                                                | `anthropic_workspace`                                                                                                       |
 | ------------------ | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | ループを回すもの   | Hibana（`Agent.run`）                                                                             | Anthropic（Managed Agents のセッション）                                                                                    |
-| システムプロンプト | `apps/bot/prompts/harness/codex.md` と `apps/bot/prompt.md`                                       | `apps/bot/prompts/harness/workspace.md`。Haiku Ultra のセッションは `workspace-ultra.md` を後ろに足す                       |
+| システムプロンプト | `apps/bot/prompts/harness/codex.md`（`anthropic` は `anthropic.md`。#224）と `apps/bot/prompt.md` | `apps/bot/prompts/harness/workspace.md`。Haiku Ultra のセッションは `workspace-ultra.md` を後ろに足す                       |
 | ツール             | シェルとファイルのツールと、`mcp__` 名の統合ツール全件                                            | Managed Agents の組み込みの 8 個（`bash`・`read` など）と、Hibana のツール最大 76 個（custom tool。`mcp__` を付けない名前） |
 | 作業領域           | bot の機械の Docker サンドボックス。サーバーの通常のチャンネルは 1 つを共有する                   | Anthropic のクラウドのコンテナ。チャンネル・スレッド・DM ごとに別                                                           |
 | 会話の縮め方       | 古いターンを落とす。スレッドは古い側を要約する                                                    | Anthropic 側が持つ。bot は会話を送り直さない                                                                                |
@@ -33,11 +33,11 @@
 
 プロバイダー `anthropic_workspace` のターンは、Claude Managed Agents のセッションへの 1 回の発言です（判断記録 #76、[ADR-0011](adr/0011-add-anthropic-workspace-provider.md)）。bot は発言を送り、イベントを読み、Hibana のツールが呼ばれたら実行して結果を返します。モデルを呼ぶループ、会話の保存、シェルとファイルの操作は Anthropic 側で動きます。
 
-- **実 API で動かしたのは、Haiku 5.5・effort medium のセッションだけです**（2026-10-12、承認を得て実行。「実 API での確認」）。Ultra なしでは、smoke の全項目と、bot 自身のターン（Discord は偽）が通りました。Haiku Ultra は、bot 自身のターン 1 回（workflow run が 1 つ始まって終わり、run のエージェントが bot のツールを呼ぶ）が通りました。Haiku Ultra のうち、budget で止まった run の扱い、run を止める発言、run が開いたままのセッションの削除は、実 API では動かしていません（smoke の `--ultra` の区間。実行を Claude Code の権限の仕組みが止めました）。Sonnet 5.5・Opus 5.5、実際の Discord を通したターンも、動かしていません。下に書く挙動のうち、その実行で観測していないものは、公開文書と SDK の型定義をもとに実装し、偽の応答でテストしたものです（「検証していない範囲」）
+- **実 API で動かしたのは、Haiku 5.5・effort medium のセッションだけです**（2026-10-12、承認を得て実行。「実 API での確認」）。Ultra なしでは、smoke の全項目と、bot 自身のターン（Discord は偽）が通りました。Haiku Ultra は、bot 自身のターン 1 回（workflow run が 1 つ始まって終わり、run のエージェントが bot のツールを呼ぶ）が通りました。Haiku Ultra のうち、budget で止まった run の扱い、run を止める発言、run が開いたままのセッションの削除は、実 API では動かしていません（smoke の `--ultra` の区間。実行を Claude Code の権限の仕組みが止めました）。Sonnet 5.5・Sonnet 5.6・Opus 5.5・Opus 5.6、実際の Discord を通したターンも、動かしていません。下に書く挙動のうち、その実行で観測していないものは、公開文書と SDK の型定義をもとに実装し、偽の応答でテストしたものです（「検証していない範囲」）
 - #76 で決めたのは 4 項目（プロバイダーとして足す、クラウドの作業領域を前提にする、既存のツールは入れられるものだけ入れる、Haiku Ultra に対応しモデルはほかは同じ）です。それ以外は、上限の既定値を含めて、この文書に書く仕様として実装しています
-- プリセットは 3 件です（`anthropic-workspace-haiku-5-5`・`-sonnet-5-5`・`-opus-5-5`。モデル名は `anthropic` と同じ）。Premium 以上が設定でき、最初は非公開です。Auto（Jev が選ぶ）のプリセットはありません。Auto Routing は `anthropic` だけのままです（#35）
-- 上の 3 件のほかに、未公開のモデルのプリセットを 2 件、先に足してあります（`anthropic-workspace-opus-5-6`・`anthropic-workspace-fable-5-5`。`anthropic` 側にも `anthropic-opus-5-6`・`anthropic-fable-5-5`、#79）。4 件とも非公開です。モデル ID（`claude-opus-5-6`・`claude-fable-5-5`）は命名規則からの推定で、公開されたモデル一覧では確認できていません。実 API では一度も動かしていません。`anthropic` 側は料金表（`ANTHROPIC_PRICES`）に行がないので、行を足すまでは費用が「料金不明のリクエスト」として数えられます。Ultra は Haiku 5.5 だけのままです
-- 公開するのは Web の `/models` です。設定 API を使わない bot（`WEB_API_URL` なし）には公開する手段が無いので、この 3 件は常に非公開・Premium 以上として扱います。Workspace より前の版が書いた `runtime_state.json`（一覧にこの 3 件の ID が無い）を読んだときも、起動のたびに 2 つの一覧へ足し直します。ほかのプリセットの一覧には触れません（`workspace-settings.test.ts`）。その構成で Workspace を使えるのは、`PROVIDER=anthropic_workspace` を bot の既定にしたときだけです
+- プリセットは 5 件です（`anthropic-workspace-haiku-5-5`・`-sonnet-5-5`・`-sonnet-5-6`・`-opus-5-5`・`-opus-5-6`。Sonnet 5.6 は #221、Opus 5.6 は #79。モデル名は `anthropic` と同じ）。Premium 以上が設定でき、最初は非公開です。Auto（Jev が選ぶ）のプリセットはありません。Auto Routing は `anthropic` だけのままです（#35）
+- 上の 5 件のほかに、Anthropic がまだ出していないモデルのプリセットを 1 件、先に足してあります（`anthropic-workspace-fable-5-5`。`anthropic` 側にも `anthropic-fable-5-5`、#79）。どちらも非公開です。モデル ID（`claude-fable-5-5`）は命名規則からの推定で、公開されたモデル一覧では確認できていません。実 API では一度も動かしていません。`anthropic` 側は料金表（`ANTHROPIC_PRICES`）に行がないので、行を足すまでは費用が「料金不明のリクエスト」として数えられます。Ultra は Haiku 5.5 だけのままです
+- 公開するのは Web の `/models` です。設定 API を使わない bot（`WEB_API_URL` なし）には公開する手段が無いので、これらのプリセットは常に非公開・Premium 以上として扱います。Workspace より前の版が書いた `runtime_state.json`（一覧に Workspace のプリセットの ID が無い）を読んだときも、起動のたびに 2 つの一覧へ足し直します。ほかのプリセットの一覧には触れません（`workspace-settings.test.ts`）。その構成で Workspace を使えるのは、`PROVIDER=anthropic_workspace` を bot の既定にしたときだけです
 - 認証情報は `ANTHROPIC_WORKSPACE_API_KEY` だけです。`ANTHROPIC_API_KEY` は使いません
 - 公式 SDK（`@anthropic-ai/sdk`、0.133.0 に固定）を、この経路だけで使います。ほかのプロバイダーの送受信は従来の実装のままです
 
@@ -61,6 +61,7 @@
 | 統合ツール（最大 74 個）             | Discord の読み取り 26 個と変更 31 個、bot の設定とプロフィール（読み取り 5 個、変更 6 個）、外部 MCP（`mcp_list_tools`・`mcp_call_tool`）、公開済みサイトの一覧・取り下げ・延長、`run_jev` | 名前に `mcp__` を付けない（custom tool の名前は `mcp__` で始められないため）。全件をセッションの作成時に渡す                                                         |
 
 - 76 個は、サーバーの設定で使えるものが全部そろったときの数です。DM では 45 個、外部 MCP が無効なら 74 個、Jev もサイトの公開も設定していない bot では 72 個になります
+- 外部 MCP の結果に画像があっても、このコンテナへは置けないので、保存できなかったことだけを返す（[mcp.md](mcp.md#結果の画像)）
 - **入れていないもの**（方針は「入れられるものは入れ、入れられないものは無理に入れない」）。どれも、bot の機械のサンドボックスにあるファイルや、bot のイメージに入ったプログラムに依るものです
   - サンドボックスのシェルとファイル操作、`download_file`・`download_attachment`: コンテナの中の組み込みツールとシェルで代える
   - `download_media`、`playwright_cli`、`video_edit`、画像生成の 3 個

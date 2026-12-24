@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { emptyAppSettings } from "@hibana/shared/settings";
 
 // The page only renders what GET /api/analytics/cost returns; the arithmetic is
 // tested with the API (apps/api/src/analytics.test.ts). These fixtures follow
@@ -172,6 +173,17 @@ async function mockApi(
       todays.count++;
       return route.fulfill(today());
     }
+    // 全体の設定 (#161), where the budget fallback is now.
+    if (url.pathname === "/api/app-settings")
+      return route.fulfill({
+        json: {
+          settings: emptyAppSettings(),
+          defaults: emptyAppSettings(),
+          can_edit: true,
+        },
+      });
+    if (url.pathname === "/api/mcp-servers")
+      return route.fulfill({ json: { servers: [], can_edit: false } });
     if (url.pathname === "/api/budget-fallback") {
       if (route.request().method() === "PUT") {
         const { threshold_usd, ...fallback } = route.request().postDataJSON();
@@ -280,7 +292,7 @@ for (const width of [1440, 390]) {
     await page.keyboard.press("ArrowLeft");
     await expect(page.locator(".chart-tip")).toContainText("$6.45");
     await expect(page.locator(".chart-tip")).toContainText("目安以内");
-    // The chosen day is the one amber bar (#142).
+    // The chosen day is the one bar in the accent colour (#204).
     await expect(page.locator(".chart-bar.is-sel")).toHaveCount(1);
 
     expect(
@@ -414,6 +426,79 @@ test("any user finds analytics among the pages for everyone, not under 管理", 
   await expect(card).toContainText("$3.21");
 });
 
+// #204: the server list shows this month's budget beside the list, from the
+// same two reports the analytics page reads.
+test("the server list shows this month's budget to those who may view analytics", async ({
+  page,
+}) => {
+  const { months, todays } = await mockApi(page, byMonth);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const card = page.getByRole("complementary", { name: "今月の予算" });
+  // October: $48.29 of $200 is spent on the days that have ended.
+  await expect(card).toContainText("2026年10月");
+  await expect(card).toContainText("$151.71");
+  await expect(card).toContainText("月の予算 $200.00 のうち $48.29 を使用");
+  await expect(card.getByRole("meter")).toHaveAttribute("aria-valuenow", "24");
+  await expect(card).toContainText("今日の推計");
+  await expect(card).toContainText("$3.21");
+  await expect(card).toContainText("$6.45");
+  // Only the current month and today are asked for.
+  expect(new Set(months)).toEqual(new Set([null]));
+  expect(todays.count).toBeGreaterThan(0);
+  // The card sits beside the list, not above it.
+  const list = await page.locator(".cols-main").boundingBox();
+  const box = await card.boundingBox();
+  expect(box!.x).toBeGreaterThanOrEqual(list!.x + list!.width);
+  await page.screenshot({
+    path: "test-results/servers-budget-1440.png",
+    fullPage: true,
+    animations: "disabled",
+  });
+  // Narrow screens: one column, with the card above the list.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const narrow = await card.boundingBox();
+  expect(narrow!.y).toBeLessThan(
+    (await page.locator(".cols-main").boundingBox())!.y,
+  );
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: "test-results/servers-budget-390.png",
+    fullPage: true,
+    animations: "disabled",
+  });
+  await card.getByRole("link", { name: "利用料を見る" }).click();
+  await expect(page).toHaveURL(/\/analytics$/);
+});
+
+test("the server list has no budget card without the Admin API key, or when the report fails", async ({
+  page,
+}) => {
+  let reply: CostReply = { json: { configured: false } };
+  await mockApi(page, () => reply);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const next of [
+    reply,
+    { status: 502, json: { error: "Anthropic API 500" } },
+  ]) {
+    reply = next;
+    await page.goto("/");
+    await expect(
+      page.getByRole("heading", { name: "サーバー", level: 1 }),
+    ).toBeVisible();
+    await expect(page.locator(".skeleton")).toHaveCount(0);
+    await expect(
+      page.getByRole("complementary", { name: "今月の予算" }),
+    ).toHaveCount(0);
+    // The failure stays on the analytics page; the list shows no alert for it.
+    await expect(page.getByRole("alert")).toHaveCount(0);
+  }
+});
+
 test("today's estimate is read again every minute and keeps its last figure through an error", async ({
   page,
 }) => {
@@ -441,7 +526,7 @@ test("today's estimate is read again every minute and keeps its last figure thro
   await page.clock.runFor(60_000);
   await expect(card).toContainText("$7.50");
   await expect(card).toContainText("目安超過");
-  await expect(card).toContainText("claude-opus-5-6");
+  await expect(card).toContainText("Claude Opus 5.6");
   await expect(card).toContainText("12,345 トークン");
   expect(todays.count).toBeGreaterThan(before);
 
@@ -488,7 +573,7 @@ test("analytics explains a missing key and shows an upstream error", async ({
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
-test.describe("budget fallback (#89)", () => {
+test.describe("budget fallback (#89), on 全体の設定 since #161", () => {
   const panel = (page: Page) => page.locator(".budget-panel");
 
   for (const width of [1440, 390]) {
@@ -497,7 +582,7 @@ test.describe("budget fallback (#89)", () => {
     }) => {
       const { budgetWrites } = await mockApi(page, byMonth);
       await page.setViewportSize({ width, height: 900 });
-      await page.goto("/analytics");
+      await page.goto("/settings");
       await expect(
         panel(page).getByRole("heading", { name: "予算が少ないときのモデル" }),
       ).toBeVisible();
@@ -590,7 +675,7 @@ test.describe("budget fallback (#89)", () => {
         }),
       }),
     });
-    await page.goto("/analytics");
+    await page.goto("/settings");
     await expect(panel(page)).toContainText("閾値を下回っています");
     await expect(panel(page)).toContainText("今日の推計を含めた残り $7.50");
     await expect(panel(page)).toContainText(
@@ -601,7 +686,7 @@ test.describe("budget fallback (#89)", () => {
     );
     await expect(panel(page)).toContainText("閾値$10.00");
     await expect(panel(page)).toContainText(
-      "変更できるのは Administrator です",
+      "変更できるのは Moderator と Administrator です",
     );
     await expect(panel(page).getByRole("combobox")).toHaveCount(0);
     await expect(panel(page).getByRole("spinbutton")).toHaveCount(0);
@@ -614,7 +699,7 @@ test.describe("budget fallback (#89)", () => {
     page,
   }) => {
     const { budgetWrites } = await mockApi(page, byMonth);
-    await page.goto("/analytics");
+    await page.goto("/settings");
     const threshold = panel(page).getByRole("spinbutton", {
       name: "切り替える閾値（USD）",
     });
@@ -638,6 +723,23 @@ test.describe("budget fallback (#89)", () => {
       ]);
   });
 
+  test("the 利用料 page no longer holds it and points to 全体の設定", async ({
+    page,
+  }) => {
+    await mockApi(page, byMonth);
+    await page.goto("/analytics");
+    await expect(page.locator(".cost-table tbody tr")).toHaveCount(8);
+    await expect(panel(page)).toHaveCount(0);
+    await page
+      .locator("main")
+      .getByRole("link", { name: "全体の設定" })
+      .click();
+    await expect(page).toHaveURL(/\/settings$/);
+    await expect(
+      panel(page).getByRole("heading", { name: "予算が少ないときのモデル" }),
+    ).toBeVisible();
+  });
+
   test("says when it cannot tell, and why", async ({ page }) => {
     await mockApi(page, byMonth, {
       budget: () => ({
@@ -649,7 +751,7 @@ test.describe("budget fallback (#89)", () => {
         }),
       }),
     });
-    await page.goto("/analytics");
+    await page.goto("/settings");
     await expect(panel(page)).toContainText("判定できません");
     await expect(panel(page)).toContainText("HTTP 500");
     await expect(panel(page)).toContainText("最後に読めた判定のまま");
@@ -741,7 +843,7 @@ test.describe("usage (#110)", () => {
     await expect(days.first()).toContainText("30");
     const models = section.locator(".usage-models tbody tr");
     await expect(models).toHaveCount(2);
-    await expect(models.first()).toContainText("claude-opus-5-5");
+    await expect(models.first()).toContainText("Claude Opus 5.5");
     await expect(models.first()).toContainText("35");
     await expect(section).toContainText("2026-09-20 から記録");
     // The days before the count started were added once from what was left

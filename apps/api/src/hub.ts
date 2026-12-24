@@ -27,6 +27,18 @@ export type CachedSnapshot = {
    * Dashboard is the writer (`budget_fallback` meta); PUT must not replace this.
    */
   budget_fallback: import("@hibana/shared/budget").BudgetFallback;
+  /**
+   * Scheduled actions per server (定時アクション). Dashboard is the writer
+   * (`guild_schedules`); PUT /internal/snapshot must not replace this.
+   */
+  schedules: Record<string, import("@hibana/shared/schedules").Schedule[]>;
+  /** The settings that are one for every server and DM (#161). Dashboard and
+   *  the bot's commands are the writers (`app_settings` meta). */
+  app_settings: import("@hibana/shared/settings").AppSettings;
+  /** The enabled external MCP servers, without their keys: the bot writes its
+   *  snapshot to disk. Dashboard is the writer (`mcp_servers` meta); PUT must
+   *  not replace this. */
+  mcp_servers: import("@hibana/shared/mcp").McpSnapshotServer[];
   /** Dashboard pin/unpin/month-extend waiting for the bot. */
   artifact_commands: {
     id: number;
@@ -34,6 +46,8 @@ export type CachedSnapshot = {
     guild_id: string | null;
     action: string;
   }[];
+  /** Pending guild workspace export requests waiting for the bot (#193). */
+  workspace_export_commands: import("@hibana/shared/exports").WorkspaceExportCommand[];
 };
 
 /**

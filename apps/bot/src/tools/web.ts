@@ -1,63 +1,14 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { Config } from "../config";
-import type { Runtime } from "../runtime";
 import type { Context, Json } from "../types";
 import { publicFetch, downloadPublic } from "../network";
 import { sleep } from "../io";
+import { withMcp } from "./mcp";
 export class WebTools {
-  constructor(
-    private config: Config,
-    private runtime: Runtime,
-  ) {}
-  private async mcp<T>(
-    url: string,
-    fn: (client: Client) => Promise<T>,
-  ): Promise<T> {
-    const u = new URL(url);
-    if (
-      u.protocol !== "https:" ||
-      u.username ||
-      u.password ||
-      u.search ||
-      u.hash
-    )
-      throw new Error("MCP requires public HTTPS");
-    const client = new Client({ name: "hibana", version: "1.0.0" });
-    const transport = new StreamableHTTPClientTransport(u, {
-      fetch: publicFetch as typeof fetch,
-    });
-    try {
-      await client.connect(transport);
-      return await fn(client);
-    } finally {
-      await client.close().catch(() => {});
-    }
-  }
-  async remote(name: string, a: Json, ctx: Context) {
-    const settings = this.runtime.guild(ctx.guildId);
-    if (settings.mcp_enabled === false)
-      throw new Error("Remote MCP is disabled");
-    return this.mcp(
-      settings.mcp_url ?? "https://ww.hsincode.com/api/mcp",
-      async (client) => {
-        if (name === "mcp_call_tool")
-          return client.callTool(
-            { name: String(a.name), arguments: (a.arguments as Json) ?? {} },
-            undefined,
-            { timeout: 60000 },
-          );
-        const tools: unknown[] = [];
-        let cursor: string | undefined;
-        for (let i = 0; i < 20; i++) {
-          const page = await client.listTools({ cursor });
-          tools.push(...page.tools);
-          cursor = page.nextCursor;
-          if (!cursor) break;
-        }
-        return { tools };
-      },
-    );
+  constructor(private config: Config) {}
+  /** Exa's public MCP, for a bot without an Exa key. */
+  private mcp<T>(url: string, fn: (client: Client) => Promise<T>) {
+    return withMcp(url, fn);
   }
   async search(name: string, a: Json, ctx: Context) {
     ctx.signal?.throwIfAborted();

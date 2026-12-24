@@ -11,7 +11,7 @@ Discord AI bot・設定API・WebダッシュボードをまとめたBun / TypeSc
 
 Advisor、旧来の自動モデルRouter、品質検証（verify）、速度優先（fast）は削除済みです。モデルは明示的な選択（ユーザー → サーバー → 移行済み既定値 / 環境変数）で決まります。例外は Anthropic プロバイダーの「Anthropic / Auto (Jev)」プリセットで、これを選んだときだけ Jev が難易度に応じて Haiku 5.5 / Sonnet 5.5 / Opus 5.5 と effort を決めます（[docs/jev.md](docs/jev.md#anthropic-の-auto-routing)）。OpenRouterプロバイダー、サブエージェント、Reactの画面遷移は引き続き利用できます。
 
-プロバイダー「Anthropic Workspace」（`anthropic_workspace`）のターンは、Claude Managed Agents のセッションで動きます。ループ・会話・作業領域（チャンネルごとのクラウドのコンテナ）は Anthropic 側にあり、Hibana はプロンプトと、Discord・設定のツールを渡します。モデルは Anthropic と同じ 3 つ（Auto は無し）で、Haiku 5.5 で ultra を選んだときだけ、公式 API の dynamic workflows を使います（Haiku Ultra）。専用の鍵 `ANTHROPIC_WORKSPACE_API_KEY` が要り、プリセットは最初は非公開です（公開は Web の `/models` から。`WEB_API_URL` を空にした bot だけの構成では公開できず、使えるのは `PROVIDER=anthropic_workspace` を既定にしたときだけです）。1 ターン・1 日・月の金額、1 ターンの時間、同時ターン数に上限があります。`/clear` は、会話に加えてクラウドの作業ファイルも消します（workflow run が開いたままのセッションは、削除が拒否されて残ることがあります）。**実際の API では、手元から Haiku 5.5 で確かめただけです**（2026-10-12。`main` に載せ替える前のコードで、Ultra なしの全項目と、Haiku Ultra のターン 1 回）。判断記録 #76、[ADR-0011](docs/adr/0011-add-anthropic-workspace-provider.md)、[docs/anthropic-workspace.md](docs/anthropic-workspace.md)。
+プロバイダー「Anthropic Workspace」（`anthropic_workspace`）のターンは、Claude Managed Agents のセッションで動きます。ループ・会話・作業領域（チャンネルごとのクラウドのコンテナ）は Anthropic 側にあり、Hibana はプロンプトと、Discord・設定のツールを渡します。モデルは Anthropic と同じ Haiku 5.5・Sonnet 5.5・Sonnet 5.6・Opus 5.5・Opus 5.6（Auto は無し）で、Haiku 5.5 で ultra を選んだときだけ、公式 API の dynamic workflows を使います（Haiku Ultra）。専用の鍵 `ANTHROPIC_WORKSPACE_API_KEY` が要り、プリセットは最初は非公開です（公開は Web の `/models` から。`WEB_API_URL` を空にした bot だけの構成では公開できず、使えるのは `PROVIDER=anthropic_workspace` を既定にしたときだけです）。1 ターン・1 日・月の金額、1 ターンの時間、同時ターン数に上限があります。`/clear` は、会話に加えてクラウドの作業ファイルも消します（workflow run が開いたままのセッションは、削除が拒否されて残ることがあります）。**実際の API では、手元から Haiku 5.5 で確かめただけです**（2026-10-12。`main` に載せ替える前のコードで、Ultra なしの全項目と、Haiku Ultra のターン 1 回）。判断記録 #76、[ADR-0011](docs/adr/0011-add-anthropic-workspace-provider.md)、[docs/anthropic-workspace.md](docs/anthropic-workspace.md)。
 
 ## 開発
 
@@ -47,10 +47,11 @@ make sandbox-smoke      # Docker隔離・ファイル操作の確認
 - 会話履歴と Auto Routing の経路は `HIBANA_DATA_DIR/conversations.db`（SQLite）に保存し、bot の再起動（デプロイ）をまたいで続ける。`/clear`・モデルの変更・guild の設定変更で消える（#59、[ADR-0008](docs/adr/0008-keep-conversations-across-restarts.md)）。
 - `/usage`: Anthropic API の推計利用額を、当日・当月・モデル別・直近7日で表示。応答の `usage` に `packages/shared` の単価表を掛けた推計で、請求額とは一致しない。日付は UTC。集計は `HIBANA_DATA_DIR/anthropic_usage.json` に約400日分を保存（#44）。Anthropic Workspace の分はこの推計に入らず、別の行で、セッションが報告する list cost（公開単価での額）の合計を出す。集計は `HIBANA_DATA_DIR/anthropic_workspace_usage.json`（#76）。だれでも実行できる（2026-10-15 まで owner のみ。#85）。
 - Web の `/analytics`（ログインした全員。2026-10-15 まで administrator のみ、#85）: Anthropic の Admin API の cost report から、日毎の利用料を表示。1日の目安（月 $200 ÷ その月の日数）を超えた日と、予算の残りが分かる。月の集計は、クレジットが付与される毎月5日から翌月4日まで（#81）。請求ベースで組織全体が対象。API の環境変数 `ANTHROPIC_ADMIN_API_KEY`（Admin API キーなど、cost report を読めるキー）が必要で、未設定ならページにその旨を表示する。日付は UTC（#48）。進行中の日（UTC）は cost report に載らないので、Admin API の usage report のトークン数に単価表を掛けた「今日の推計」を出し、1 分ごとに読み直す（#85）。
+- Web の `/settings`（全体の設定、#161）: temperature・exa・スレッド履歴と要約・MCP サーバー URL・通話の設定と、予算が少ないときのモデルと閾値。すべてのサーバーと DM に共通の値で、ログインした全員が見られ、Moderator と Administrator が変えられる。使えるサーバーを選んで外部 MCP サーバーを登録するのもここ（[docs/mcp.md](docs/mcp.md)）。
 - `/analytics` の「利用状況」（Administrator だけ、#110）: 同じ月の、bot が応答したターン数（失敗を含む）、使った Discord ユーザーの人数（Administrator を除いた人数も）、公開サイトの数（今公開中の数と、その月に作られた数）、日ごと・モデル別の内訳。bot がターンごとに送る `/internal/logs` から API が数える（会話ログの保存 `WEB_LOGS_ENABLED` が無効でも数える）。保存するのは日・ユーザー ID の鍵つきハッシュ・プロバイダー・モデル・成否の件数だけで、400 日で消す。インデックスと保存の仕方は #111 の計測で決めた。記録の始まりからの累計も出す。#112 の配信より前の利用は、残っていたログと Discord の履歴から一度だけ足した（#116。2026-10-11 より前は推定）。
 - Chat Completions / Responses / Anthropic Messages / Claude Managed Agents（Anthropic Workspace、#76）。プロバイダーの認証情報を分離。
 - [Jev 判定と行動選択モード](docs/jev.md)。根拠照合・分類と、Jev がファイル操作・検索などの各行動を選ぶ実行モードを別々に ON / OFF。
-- Discord操作、ファイル編集・配信、Exa検索、外部MCP、スキルCRUD、静的サイト公開。
+- Discord操作、ファイル編集・配信、Exa検索、[外部MCP](docs/mcp.md)、スキルCRUD、静的サイト公開。
 - 制限付きDockerでのbash・メディア処理・ブラウザ・動画レンダリング。Python製の既存メディアスキルは資産として引き継ぎ。Anthropic Workspace のターンは Docker を使わず、Anthropic のコンテナで動く（スキル・サイトの公開・画像生成・VPN などは使えない）。
 - GitHub device login、Surfshark / VPN Gate、xAI STT / S2S通話（オプトイン）。
 - 会議の録音と文字起こし（`/recording start|stop`、#118）: ボイスチャンネルの発言を xAI の Speech to Text で文字にし、全員が抜けるか止めると、サーバーの Text Generation Model（既定 Claude Haiku 5.5 / medium、Anthropic API のモデルから選ぶ）で要約して、要約と全文のファイルをコマンドを送ったチャンネルに送る。最長 3 時間・同時 2 件。通話と同じ `VOICE_ENABLED` と `XAI_API_KEY` が要る。**実際の Discord・xAI ではまだ動かしていない**。[docs/recording.md](docs/recording.md)。
@@ -113,5 +114,7 @@ Service Tier は auto / default / priority / flex / ultrafast を設定でき、
 送信値は [OpenAI API Reference](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create/) に準拠しています。設定保存・HTTPリクエスト生成・子への継承は自動テスト対象ですが、各ゲートウェイやChatGPTでの全Tierの受付・速度・課金は実測していません。
 協調ツール、サブエージェントのモデル・effort 設定、履歴継承と検証範囲は
 [Multi-Agent V2](docs/multi-agent.md) を参照してください。
+
+Anthropic API のターンのシステムプロンプト・effort の推奨値・途中経過の表示は [anthropic-prompt.md](docs/anthropic-prompt.md) を参照してください。
 
 PCの画像生成連携とサービス操作は [local-image-generation.md](docs/local-image-generation.md) を参照してください。

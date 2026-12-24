@@ -10,6 +10,7 @@ import {
   unpublishedPresetIds,
 } from "@hibana/shared/catalog";
 import {
+  APP_SETTING_KEYS,
   SUBAGENT_MODES,
   emptyGuild,
   emptyUserOverride,
@@ -43,6 +44,7 @@ import { turnSelection, ultracodeActive } from "../ultracode";
 const WORKSPACE = [
   "anthropic-workspace-haiku-5-5",
   "anthropic-workspace-sonnet-5-5",
+  "anthropic-workspace-sonnet-5-6",
   "anthropic-workspace-opus-5-5",
 ];
 /** The Workspace presets this user may newly pick, in catalog order. */
@@ -63,7 +65,7 @@ const env = (extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv => ({
   WORKFLOW_MAX_CONCURRENT_AGENTS: "8",
   ...extra,
 });
-/** A bot whose owner set the Workspace key and published the three presets,
+/** A bot whose owner set the Workspace key and published its presets,
  *  which is what production looks like once the provider is in use. `owner`
  *  has the plan the presets need; `member` is a free user. */
 const published = (extra: NodeJS.ProcessEnv = {}) => {
@@ -172,7 +174,7 @@ test("the presets are a new choice only once they are published and the key is s
     model: "claude-haiku-5-5",
     effort: "high",
   });
-  // `server_shared`: every member of that server then runs on the server's pick.
+  // Every member of that server then runs on the server's pick (#35, #208).
   expect(runtime.canUse("anthropic-workspace-haiku-5-5", "g1", "member")).toBe(
     true,
   );
@@ -516,7 +518,13 @@ test("which path a turn takes, and keys that never continue another path's conve
 
 test("resolve turns Hibana's own delegation off for Workspace and reports Haiku Ultra apart", () => {
   const runtime = published();
-  const keys = [...Object.keys(emptyGuild()), "ultracode", "workspace_ultra"];
+  // The app settings (#161) follow the server's own.
+  const keys = [
+    ...Object.keys(emptyGuild()),
+    ...APP_SETTING_KEYS,
+    "ultracode",
+    "workspace_ultra",
+  ];
   for (const preset of MODEL_PRESETS.filter(
     (p) => p.provider === WORKSPACE_PROVIDER,
   ))
@@ -648,7 +656,7 @@ test("resolve turns Hibana's own delegation off for Workspace and reports Haiku 
 });
 
 test("other providers resolve to exactly the same object as before", () => {
-  const keys = [...Object.keys(emptyGuild()), "ultracode"];
+  const keys = [...Object.keys(emptyGuild()), ...APP_SETTING_KEYS, "ultracode"];
   const runtime = published();
   for (const preset of MODEL_PRESETS.filter(
     (p) => p.provider !== WORKSPACE_PROVIDER,

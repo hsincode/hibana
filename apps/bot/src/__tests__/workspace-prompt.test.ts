@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { BetaManagedAgentsUserMessageEventParams } from "@anthropic-ai/sdk/resources/beta/sessions/events";
 import { emptyGuild, emptyUserOverride } from "@hibana/shared/settings";
 import { loadConfig } from "../config";
+import { assemblePrompt } from "../harness";
 import { Runtime } from "../runtime";
 import definitions from "../tools/definitions.json";
 import type { Context } from "../types";
@@ -230,6 +231,31 @@ describe("the context block", () => {
     ).toBe(server);
   });
 
+  test("names the MCP servers registered for the server, and only there", async () => {
+    const runtime = new Runtime(loadConfig(env()));
+    runtime.snapshot.mcp_servers = [
+      {
+        name: "notes",
+        description: "Searches the notes",
+        url: "https://notes.example.com/mcp",
+        guild_ids: ["100000000000000001"],
+        has_token: true,
+      },
+    ];
+    const block = await workspaceContextBlock(
+      runtime,
+      context({ guildId: "100000000000000001" }),
+    );
+    expect(block).toMatch(
+      /<\/place>\n<mcp_servers>\n[^<]*\n- notes: Searches the notes\n<\/mcp_servers>\n<\/hibana_context>$/,
+    );
+    expect(block).not.toContain("example.com");
+    for (const other of [context(), context({ guildId: "1" })])
+      expect(await workspaceContextBlock(runtime, other)).not.toContain(
+        "mcp_servers",
+      );
+  });
+
   test("takes the persona from the deployment's file", async () => {
     const file = join(dir, "persona.md");
     await writeFile(file, "\nYou are Kagari.\n");
@@ -239,6 +265,39 @@ describe("the context block", () => {
     );
     expect(block).toContain("<persona>\nYou are Kagari.\n</persona>");
     expect(block).not.toContain("Hibana (火花)");
+  });
+
+  // Decision record: #179. A deployment without PERSONA_FILE gets Hibana's
+  // standard persona, wherever the bot is started from; turning persona
+  // override on still leaves it out. Both prompt paths read the same file.
+  test("without PERSONA_FILE, carries the standard persona wherever the bot is started", async () => {
+    const { PERSONA_FILE: _, ...rest } = env();
+    const cwd = process.cwd();
+    process.chdir(dir);
+    let runtime: Runtime;
+    try {
+      runtime = new Runtime(loadConfig(rest));
+    } finally {
+      process.chdir(cwd);
+    }
+    const standard = "# ROLE: 火花 (Hibana/Sparxie)";
+    const block = await workspaceContextBlock(runtime, context());
+    expect(block).toContain(`<persona>\n${standard}`);
+    expect(block).not.toContain("a helpful Discord assistant");
+    const prompt = await assemblePrompt(runtime, context(), "");
+    expect(JSON.stringify(prompt)).toContain(standard);
+
+    runtime.snapshot.guilds["1"] = {
+      ...emptyGuild(),
+      context: { text: "You are Aki.", persona_override: true },
+    };
+    const server = context({ guildId: "1" });
+    expect(await workspaceContextBlock(runtime, server)).not.toContain(
+      standard,
+    );
+    expect(
+      JSON.stringify(await assemblePrompt(runtime, server, "")),
+    ).not.toContain(standard);
   });
 
   test("the digest changes exactly when the block does", async () => {

@@ -171,7 +171,8 @@ export class Agent {
         // Keep long tool-driven turns visible. The Discord transport stacks
         // progress in one message (#134), so retries and parallel subagents
         // add lines instead of a message each.
-        if (msg.content?.trim()) await o.context.progress?.(msg.content);
+        const said = completion.progress ?? msg.content;
+        if (said?.trim()) await o.context.progress?.(said);
         // Journal the whole requested batch before side effects. A crash can
         // leave unknown outcomes, which /retry must inspect instead of replay.
         await o.checkpoint?.(messages, usage);

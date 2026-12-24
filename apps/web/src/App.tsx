@@ -3,9 +3,10 @@ import { Link, Navigate, Route, Routes } from "react-router-dom";
 import { AnalyticsPage } from "./Analytics";
 import { apiCached, type GuildSummary, type Me } from "./api";
 import { ArtifactsPage } from "./Artifacts";
+import { GlobalSettingsPage } from "./Global";
 import { GuildPage } from "./Guild";
 import { Login } from "./Login";
-import { MePage } from "./Me";
+import { MePage, UserSettingsPage } from "./Me";
 import { ModelsPage } from "./Models";
 import { guildPath } from "./nav";
 import { GuildList } from "./Servers";
@@ -44,6 +45,7 @@ export function App() {
               <Routes>
                 <Route path="/" element={<GuildList />} />
                 <Route path="/me" element={<MePage />} />
+                <Route path="/settings" element={<GlobalSettingsPage />} />
                 <Route path="/artifacts" element={<ArtifactsPage />} />
                 <Route path="/skills" element={<SkillsRedirect />} />
                 <Route path="/g/:id/*" element={<GuildPage />} />
@@ -52,6 +54,17 @@ export function App() {
                   element={
                     me.can_manage_users ? (
                       <UsersPage me={me} />
+                    ) : (
+                      <Navigate to="/" />
+                    )
+                  }
+                />
+                {/* ほかのユーザーの個人設定（#175）。開けるかは API が決める。 */}
+                <Route
+                  path="/users/:id"
+                  element={
+                    me.can_manage_users ? (
+                      <UserSettingsPage />
                     ) : (
                       <Navigate to="/" />
                     )

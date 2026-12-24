@@ -1,9 +1,11 @@
+import type { PublicWorkspaceExportCommand } from "@hibana/shared/exports";
 import type {
+  AppSettings,
   MultiAgentRoles,
   SubagentModel,
   SubagentEffort,
+  SubagentMode,
   ServiceTier,
-  ThreadCompactionMode,
 } from "@hibana/shared/settings";
 const API =
   (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(
@@ -70,6 +72,8 @@ export type Me = {
   can_view_analytics?: boolean;
   /** 利用料ページの利用状況を見られるか（#110。Administrator だけ）。旧 API は返さない。 */
   can_view_usage?: boolean;
+  /** 全体の設定を変えられるか（#161。Moderator 以上）。旧 API は返さない。 */
+  can_manage_app_settings?: boolean;
 };
 
 export type GuildSummary = {
@@ -83,6 +87,15 @@ export type GuildSummary = {
    * モデル名からは決まらない。旧 API は返さないので、無ければカタログから逆引きする。
    */
   provider?: string | null;
+  /** このサーバーの設定を変えられるか（#166）。旧 API は返さない。 */
+  can_manage?: boolean;
+  /**
+   * 保存した effort・サブエージェントのモード・Jev 判定（#204）。一覧のタイルが、
+   * モデルと合わせて「実際の動作」と同じ決め方で読む。旧 API は返さないので、無ければ出さない。
+   */
+  effort?: string | null;
+  subagent_mode?: SubagentMode;
+  jev_enabled?: boolean | null;
 };
 
 export type Artifact = {
@@ -108,6 +121,8 @@ export type Preset = {
   /** 旧 API は provider / model を返さないので、無い場合は label から推定する。 */
   provider?: string;
   model?: string;
+  /** モデルの表示名。旧 API は返さないので、無い場合は label から取る。 */
+  name?: string;
   /** これより弱い plan は選べない。未指定 = 誰でも。ダッシュボード overlay 後の live 値。 */
   min_role?: string;
   /** false = 未公開。Admin/Mod の /models 以外では出さない。未指定 = 公開。 */
@@ -125,9 +140,9 @@ export type Catalog = {
   triggers?: string[];
 };
 
+/** サーバーの設定。全サーバーと DM で 1 つの設定（#161）は AppSettings。 */
 export type GuildSettings = Record<string, unknown> & {
   mcp_enabled?: boolean | null;
-  mcp_url?: string | null;
   selection?: {
     provider?: string;
     model?: string;
@@ -147,16 +162,8 @@ export type GuildSettings = Record<string, unknown> & {
   thread_only?: boolean;
   /** API returns a concrete boolean; nullable only for older responses. */
   suppress_embeds?: boolean | null;
-  voice_mode?: string;
-  filler_removal?: boolean;
   /** 録音の要約に使うモデル（#118）。旧 API は返さない。 */
   text_model?: { preset: string; effort: string } | null;
-  temperature?: number | null;
-  exa_mode?: string | null;
-  thread_history_max_age_secs?: number | null;
-  /** スレッドの要約の方式と、始める大きさ（履歴の推定トークン数）（#124）。旧 API は返さない。 */
-  thread_compaction?: ThreadCompactionMode | null;
-  thread_compaction_tokens?: number | null;
   extra_triggers?: string[] | null;
   disabled_triggers?: string[];
   context?: { text: string; persona_override: boolean } | null;
@@ -180,4 +187,24 @@ export type UserSettings = {
   jev_enabled?: boolean | null;
   jev_task_enabled?: boolean | null;
   context?: { text: string; persona_override: boolean } | null;
+};
+
+/** GET /api/app-settings（#161）。全サーバーと DM で 1 つの値。 */
+export type AppSettingsResponse = {
+  settings: AppSettings;
+  /** リセット（PATCH で null）したときに戻る値。 */
+  defaults: AppSettings;
+  can_edit: boolean;
+};
+
+/** GET /api/guilds/:id/exports（#193）。 */
+export type GuildExportsResponse = {
+  can_edit?: boolean;
+  exports: PublicWorkspaceExportCommand[];
+  limits?: {
+    max_raw_bytes: number;
+    max_archive_bytes: number;
+    ttl_secs: number;
+    cooldown_secs: number;
+  };
 };

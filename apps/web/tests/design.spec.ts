@@ -1,18 +1,51 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 import {
+  emptyAppSettings,
   emptyGuild,
   emptyUserOverride,
   subagentModePatch,
 } from "@hibana/shared/settings";
-import { AUTO_ROUTE_FALLBACK } from "@hibana/shared/catalog";
-import { GUILD_PAGES, GUILD_SETTINGS, guildPath } from "../src/nav";
+import { AUTO_ROUTE_FALLBACK, modelName } from "@hibana/shared/catalog";
+import {
+  APP_SETTINGS,
+  GUILD_PAGES,
+  GUILD_SETTINGS,
+  guildPath,
+} from "../src/nav";
 
 const guilds = [
   { id: "100", name: "Design workspace", icon: null, preset: "DeepSeek V4" },
   { id: "200", name: "開発コミュニティ", icon: null, preset: "Claude Opus" },
   { id: "300", name: "Research lab", icon: null, preset: "GPT" },
 ];
+// 定時アクション: one saved, and what the bot found on its host.
+const scheduleFixture = {
+  id: "s1",
+  name: "2時のエマ",
+  enabled: true,
+  time: "02:00",
+  time_zone: "Asia/Tokyo",
+  actions: [
+    {
+      type: "post",
+      channel_id: "400000000000000001",
+      text: "",
+      file: "ema.png",
+    },
+    { type: "voice_clip", audio: "ema.wav" },
+  ],
+};
+const scheduleAssets = [
+  { name: "ema.mp4", kind: "video", size: 601074 },
+  { name: "ema.png", kind: "image", size: 812345 },
+  { name: "ema.wav", kind: "audio", size: 782020 },
+];
+const scheduleChannels = [
+  { id: "400000000000000001", name: "general", category: null },
+  { id: "400000000000000002", name: "night-owls", category: "雑談" },
+];
+
 const catalog = {
   presets: [
     {
@@ -41,14 +74,23 @@ const catalog = {
   triggers: ["hibana"],
 };
 
-async function mockApi(page: Page, retainSettings = false) {
+/**
+ * `canEdit` answers like the API since #166 (`can_edit` on a server's pages,
+ * `can_manage` on the server list); left out, the answers have neither, as
+ * the previous API's did.
+ */
+async function mockApi(page: Page, retainSettings = false, canEdit?: boolean) {
+  const edit = canEdit === undefined ? {} : { can_edit: canEdit };
   const settingsByPath = new Map<string, Record<string, unknown>>();
+  let appSettings: Record<string, unknown> = emptyAppSettings();
   const writes: { path: string; body: Record<string, unknown> }[] = [];
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     const body =
-      request.method() === "PATCH" || request.method() === "POST"
+      request.method() === "PATCH" ||
+      request.method() === "POST" ||
+      request.method() === "PUT"
         ? request.postDataJSON()
         : undefined;
     if (body) writes.push({ path, body });
@@ -61,8 +103,36 @@ async function mockApi(page: Page, retainSettings = false) {
         role: "admin",
         can_manage_users: true,
       };
-    else if (path === "/api/guilds") data = { guilds };
+    else if (path === "/api/guilds")
+      data = {
+        guilds:
+          canEdit === undefined
+            ? guilds
+            : guilds.map((g) => ({ ...g, can_manage: canEdit })),
+      };
     else if (path === "/api/catalog") data = catalog;
+    // 全体の設定 (#161). A PATCH keeps what it wrote, like the API.
+    else if (path === "/api/app-settings") {
+      appSettings = { ...appSettings, ...body };
+      data = {
+        settings: appSettings,
+        defaults: emptyAppSettings(),
+        can_edit: true,
+      };
+    } else if (path === "/api/mcp-servers")
+      data = { servers: [], can_edit: true, token_problem: null };
+    else if (path === "/api/budget-fallback")
+      data = {
+        fallback: { preset: "claude", effort: "high" },
+        threshold_usd: 10,
+        threshold_range: { min_usd: 0, max_usd: 200, default_usd: 10 },
+        presets: [
+          { id: "claude", label: "Claude Kiro / Claude Opus", published: true },
+        ],
+        efforts: ["high"],
+        can_edit: true,
+        status: { configured: false },
+      };
     // The models page also lists ChatGPT master accounts.
     else if (path === "/api/chatgpt/accounts") data = { accounts: [] };
     else if (path.endsWith("/settings")) {
@@ -77,7 +147,7 @@ async function mockApi(page: Page, retainSettings = false) {
         ...body,
       };
       settingsByPath.set(path, saved);
-      data = { settings: saved };
+      data = { settings: saved, ...edit };
     } else if (path.endsWith("/skills"))
       data = {
         skills: [
@@ -91,9 +161,11 @@ async function mockApi(page: Page, retainSettings = false) {
           },
         ],
         commands: [],
+        ...edit,
       };
     else if (path.endsWith("/artifacts"))
       data = {
+        ...edit,
         sites: [
           {
             token: "example",
@@ -112,6 +184,38 @@ async function mockApi(page: Page, retainSettings = false) {
           },
         ],
       };
+    else if (path.endsWith("/schedules"))
+      data = body
+        ? { schedules: body.schedules, version: 2 }
+        : {
+            schedules: [scheduleFixture],
+            assets: scheduleAssets,
+            assets_reported_at: 1788652800000,
+            can_edit: true,
+          };
+    else if (path.endsWith("/exports"))
+      data = body
+        ? {
+            ok: true,
+            command: {
+              id: 1,
+              guild_id: "100",
+              include_settings: Boolean(body.include_settings),
+              created_at: 1788652800000,
+              result: null,
+            },
+          }
+        : {
+            exports: [],
+            limits: {
+              max_raw_bytes: 1024 * 1024 * 1024,
+              max_archive_bytes: 500 * 1024 * 1024,
+              ttl_secs: 900,
+              cooldown_secs: 60,
+            },
+            ...edit,
+          };
+    else if (path.endsWith("/channels")) data = { channels: scheduleChannels };
     else if (path === "/api/users")
       data = {
         users: [
@@ -329,7 +433,7 @@ test("personal defaults follow the server until a control is changed", async ({
   ).toBe(true);
 });
 
-test("MCP endpoint and enable setting save on desktop and mobile", async ({
+test("MCP on/off saves on the server's page and the endpoint on 全体の設定 (#161), on desktop and mobile", async ({
   page,
 }) => {
   const writes = await mockApi(page);
@@ -345,23 +449,22 @@ test("MCP endpoint and enable setting save on desktop and mobile", async ({
     await expect(page.locator("#runtime")).toHaveCount(0);
     await expect(page.getByRole("group", { name: "fast" })).toHaveCount(0);
     await expect(page.getByRole("group", { name: "verify" })).toHaveCount(0);
-    const input = page.getByRole("textbox", { name: "MCP サーバー URL" });
-    await expect(input).toHaveValue("https://ww.hsincode.com/api/mcp");
-    await input.fill(`https://example.com/mcp-${width}`);
-    await input.press("Tab");
-    await expect
-      .poll(() =>
-        writes.some(
-          (write) => write.body.mcp_url === `https://example.com/mcp-${width}`,
-        ),
-      )
-      .toBe(true);
+    // The endpoint is one for every server now.
+    await expect(
+      page.getByRole("textbox", { name: "MCP サーバー URL" }),
+    ).toHaveCount(0);
     await page
       .locator("#mcp")
       .getByRole("button", { name: "OFF", exact: true })
       .click();
     await expect
-      .poll(() => writes.some((write) => write.body.mcp_enabled === false))
+      .poll(() =>
+        writes.some(
+          (write) =>
+            write.path === "/api/guilds/100/settings" &&
+            write.body.mcp_enabled === false,
+        ),
+      )
       .toBe(true);
     await page.locator("#mcp").scrollIntoViewIfNeeded();
     expect(
@@ -373,7 +476,123 @@ test("MCP endpoint and enable setting save on desktop and mobile", async ({
       path: `test-results/mcp-${width}.png`,
       animations: "disabled",
     });
+
+    await page.locator(".moved-note").getByRole("link").click();
+    await expect(page).toHaveURL(/\/settings$/);
+    const input = page.getByRole("textbox", { name: "MCP サーバー URL" });
+    // The mock keeps what the first width saved, as the API would.
+    await expect(input).toHaveValue(
+      width === 1440 ? "" : "https://example.com/mcp-1440",
+    );
+    await input.fill(`https://example.com/mcp-${width}`);
+    await input.press("Tab");
+    await expect
+      .poll(() =>
+        writes.some(
+          (write) =>
+            write.path === "/api/app-settings" &&
+            write.body.mcp_url === `https://example.com/mcp-${width}`,
+        ),
+      )
+      .toBe(true);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await page.screenshot({
+      path: `test-results/app-settings-${width}.png`,
+      fullPage: true,
+      animations: "disabled",
+    });
+    if (width === 390) {
+      // Emptied, no MCP server is shared by every server and DM.
+      await input.fill("");
+      await input.press("Tab");
+      await expect
+        .poll(() => writes.at(-1)?.body)
+        .toMatchObject({ mcp_url: "" });
+      await expect(input).toHaveValue("");
+    }
   }
+});
+
+test("全体の設定 saves a typed value on Enter, once (#218)", async ({
+  page,
+}) => {
+  const writes = await mockApi(page);
+  await page.goto("/settings");
+  const sent = () => writes.filter((w) => w.path === "/api/app-settings");
+  for (const [field, value, body] of [
+    ["temperature", "1.2", { temperature: 1.2 }],
+    ["スレッド履歴の保持（秒）", "7200", { thread_history_max_age_secs: 7200 }],
+    [
+      "要約を始める大きさ（トークン）",
+      "50000",
+      { thread_compaction_tokens: 50000 },
+    ],
+    [
+      "MCP サーバー URL",
+      "https://example.com/mcp",
+      { mcp_url: "https://example.com/mcp" },
+    ],
+    ["MCP サーバー URL", "", { mcp_url: "" }],
+  ] as const) {
+    const before = sent().length;
+    const input = page.getByLabel(field, { exact: true });
+    await input.fill(value);
+    await input.press("Enter");
+    await expect.poll(() => sent().at(-1)?.body).toEqual(body);
+    // Leaving the field afterwards sends nothing more.
+    await input.focus();
+    await input.press("Tab");
+    expect(sent()).toHaveLength(before + 1);
+  }
+  // A value the field refuses is not sent, and the field says why.
+  const url = page.getByRole("textbox", { name: "MCP サーバー URL" });
+  const before = sent().length;
+  await url.fill("not a url");
+  await url.press("Enter");
+  await expect(url).toBeFocused();
+  expect(sent()).toHaveLength(before);
+});
+
+test("全体の設定 shows a member below Moderator the values without letting them change any (#161)", async ({
+  page,
+}) => {
+  const writes = await mockApi(page);
+  await page.route("**/api/app-settings", (route) =>
+    route.fulfill({
+      json: {
+        settings: { ...emptyAppSettings(), exa_mode: "off" },
+        defaults: emptyAppSettings(),
+        can_edit: false,
+      },
+    }),
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/settings");
+  await expect(
+    page.getByRole("heading", { name: "全体の設定", level: 1 }),
+  ).toBeVisible();
+  await expect(page.locator(".app-fields-note")).toHaveText(
+    "変更できるのは Moderator と Administrator です。",
+  );
+  const exa = page.getByRole("combobox", { name: "exa", exact: true });
+  await expect(exa).toHaveText("off");
+  await expect(exa).toBeDisabled();
+  await expect(
+    page.getByRole("spinbutton", { name: "temperature" }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole("textbox", { name: "MCP サーバー URL" }),
+  ).toBeDisabled();
+  await expect(
+    page
+      .locator('[data-row="a-filler"]')
+      .getByRole("button", { name: "OFF", exact: true }),
+  ).toBeDisabled();
+  expect(writes.filter((w) => w.path === "/api/app-settings")).toEqual([]);
 });
 
 test("responsive pages, theme persistence, and account menu", async ({
@@ -409,14 +628,27 @@ test("responsive pages, theme persistence, and account menu", async ({
       animations: "disabled",
     });
   }
-  await page.getByRole("button", { name: "ナビゲーションを開く" }).click();
+  // Narrow screens have no drawer (#204): the header's nav is a strip on a second
+  // row that scrolls sideways, and it brings the page it is on into view.
+  const nav = page.getByRole("navigation", { name: "メイン", exact: true });
+  await expect(nav).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "ナビゲーションを開く" }),
+  ).toHaveCount(0);
+  const last = nav.getByRole("link", { name: "モデル", exact: true });
+  await expect(last).not.toBeInViewport();
+  await page.goto("/models");
+  await expect(last).toHaveAttribute("aria-current", "page");
+  await expect(last).toBeInViewport();
+  // A server's pages are reached from the tab strip under its heading.
+  await nav.getByRole("link", { name: "サーバー", exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.getByRole("link", { name: /Design workspace/ }).click();
   await page
-    .getByRole("navigation", { name: "メイン", exact: true })
+    .getByRole("navigation", { name: "サーバーのページ" })
     .getByRole("link", { name: "スキル" })
     .click();
-  await expect(
-    page.getByRole("navigation", { name: "メイン", exact: true }),
-  ).toBeHidden();
+  await expect(page).toHaveURL(/\/g\/100\/skills$/);
   await page.getByRole("button", { name: "外観を変更" }).click();
   await page.getByRole("menuitemradio", { name: "ダーク" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -608,7 +840,11 @@ test("capture review gallery", async ({ page }) => {
     await capture("account", "アカウントメニュー", false);
     await page.keyboard.press("Escape");
     if (device === "mobile") {
-      await page.getByRole("button", { name: "ナビゲーションを開く" }).click();
+      // No drawer (#204): the nav strip scrolled to its end.
+      await page
+        .getByRole("navigation", { name: "メイン", exact: true })
+        .getByRole("link", { name: "モデル", exact: true })
+        .scrollIntoViewIfNeeded();
       await capture("navigation", "モバイルナビゲーション", false);
     }
     await page.goto("/g/100");
@@ -1013,11 +1249,11 @@ for (const [url, path, width] of [
   });
 
 /* ============================================================
-   Layout introduced with the redesign (#61): five pages per server,
+   Layout introduced with the redesign (#61): six pages per server,
    the command palette, the server switcher and how a save is shown.
    ============================================================ */
 
-test("server settings are split into five pages, reachable from the sidebar and the tab strip", async ({
+test("server settings are split into pages, reachable from the tab strip at every width", async ({
   page,
 }) => {
   await mockApi(page);
@@ -1040,18 +1276,26 @@ test("server settings are split into five pages, reachable from the sidebar and 
     context: "サーバーコンテキスト",
     skills: "スキル",
     artifacts: "成果物",
+    schedules: "定時アクション",
+    data: "データ",
   };
   await expect(
     page.getByRole("heading", { name: "/switch モデル", level: 2 }),
   ).toBeVisible();
   const readsAfterLoad = settingsReads;
-  await expect(tabs).toBeHidden();
+  // There is no sidebar (#204): the tab strip under the server's heading is shown
+  // at every width, and the header's nav marks サーバー as where the page belongs.
+  await expect(tabs).toBeVisible();
+  await expect(
+    nav.getByRole("link", { name: "サーバー", exact: true }),
+  ).toHaveAttribute("aria-current", "true");
+  await expect(nav.locator('[aria-current="page"]')).toHaveCount(0);
   for (const p of GUILD_PAGES) {
-    const link = nav.getByRole("link", { name: p.label, exact: true });
+    const link = tabs.getByRole("link", { name: p.label, exact: true });
     await link.click();
     await expect(page).toHaveURL(new RegExp(`${guildPath("100", p.path)}$`));
     await expect(link).toHaveAttribute("aria-current", "page");
-    await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
+    await expect(tabs.locator('[aria-current="page"]')).toHaveCount(1);
     await expect(
       page.getByRole("heading", { name: "Design workspace", level: 1 }),
     ).toBeVisible();
@@ -1067,9 +1311,9 @@ test("server settings are split into five pages, reachable from the sidebar and 
   // The pages share one copy of the settings: moving between them does not load it again.
   expect(settingsReads).toBe(readsAfterLoad);
 
-  // Narrow screens: the sidebar is a drawer, so the same five pages are a tab strip.
+  // Narrow screens: the same strip, scrolling sideways inside itself.
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(nav).toBeHidden();
+  await expect(nav).toBeVisible();
   await expect(tabs.getByRole("link")).toHaveText(
     GUILD_PAGES.map((p) => p.label),
   );
@@ -1085,8 +1329,8 @@ test("server settings are split into five pages, reachable from the sidebar and 
   ).toBe(true);
 });
 
-// The first of the five pages is covered with the other routes in "responsive pages";
-// the four new ones get their own test so that one stays within its time on CI (#56).
+// The first of the six pages is covered with the other routes in "responsive pages";
+// the others get their own test so that one stays within its time on CI (#56).
 test("the pages split off from server settings fit every width", async ({
   page,
 }) => {
@@ -1107,6 +1351,94 @@ test("the pages split off from server settings fit every width", async ({
       ).toBe(true);
     }
   }
+});
+
+test("scheduled actions: a new one is filled in and the whole list is saved", async ({
+  page,
+}) => {
+  const writes = await mockApi(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/g/100/schedules");
+  const saved = page.getByRole("listitem", { name: "2時のエマ" });
+  await expect(saved.getByLabel("毎日")).toHaveValue("02:00");
+  await expect(saved.getByRole("combobox", { name: "チャンネル" })).toHaveText(
+    /#general/,
+  );
+  await expect(saved.getByRole("combobox", { name: "音声" })).toHaveText(
+    /ema\.wav/,
+  );
+  const save = page.getByRole("button", { name: "保存", exact: true });
+  await expect(save).toBeDisabled();
+
+  await page.getByRole("button", { name: "追加", exact: true }).click();
+  const added = page.getByRole("listitem", { name: "定時アクション 2" });
+  await added.getByLabel("名前").fill("朝");
+  const morning = page.getByRole("listitem", { name: "朝" });
+  await morning.getByLabel("毎日").fill("07:30");
+  await morning.getByRole("combobox", { name: "チャンネル" }).click();
+  await page.getByRole("option", { name: "雑談 / #night-owls" }).click();
+  await morning.getByRole("combobox", { name: "添付（画像・動画）" }).click();
+  // Audio is never offered as an attachment.
+  await expect(page.getByRole("option", { name: /ema\.wav/ })).toHaveCount(0);
+  await page.getByRole("option", { name: /ema\.mp4/ }).click();
+  await morning.getByRole("button", { name: "通話中なら音声" }).click();
+  await expect(page.getByText("未保存の変更があります")).toBeVisible();
+  await save.click();
+  await expect(page.getByText("保存しました。")).toBeVisible();
+
+  const put = writes.find((w) => w.path === "/api/guilds/100/schedules");
+  expect(put?.body.schedules).toEqual([
+    scheduleFixture,
+    {
+      id: expect.any(String),
+      name: "朝",
+      enabled: true,
+      time: "07:30",
+      time_zone: "Asia/Tokyo",
+      actions: [
+        {
+          type: "post",
+          channel_id: "400000000000000002",
+          text: "",
+          file: "ema.mp4",
+        },
+        { type: "voice_clip", audio: "ema.wav" },
+      ],
+    },
+  ]);
+  await expect(save).toBeDisabled();
+});
+
+test("scheduled actions: without Manage Server they are shown and cannot be changed", async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.route("**/api/guilds/100/schedules", (route) =>
+    route.fulfill({
+      json: {
+        schedules: [scheduleFixture],
+        assets: scheduleAssets,
+        assets_reported_at: null,
+        can_edit: false,
+      },
+    }),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/g/100/schedules");
+  await expect(page.getByRole("alert")).toContainText("サーバー管理");
+  await expect(
+    page.getByRole("button", { name: "追加", exact: true }),
+  ).toBeDisabled();
+  const saved = page.getByRole("listitem", { name: "2時のエマ" });
+  await expect(saved.getByLabel("毎日")).toBeDisabled();
+  await expect(
+    page.getByText("bot からの一覧はまだ届いていません"),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
 });
 
 test("links from the one-page layout and the old skills page lead to where the content now lives", async ({
@@ -1165,8 +1497,8 @@ test("command palette reaches servers, pages and every listed setting from the k
   await expect(palette.getByRole("option")).toHaveCount(1);
   await page.keyboard.press("Enter");
   await expect(palette).toBeHidden();
-  await expect(page).toHaveURL(/\/g\/100\/tools$/);
-  await expect(page.locator('[data-row="g-exa"]')).toHaveClass(/is-target/);
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.locator('[data-row="a-exa"]')).toHaveClass(/is-target/);
   await expect(
     page.getByRole("combobox", { name: "exa", exact: true }),
   ).toBeFocused();
@@ -1211,7 +1543,18 @@ test("command palette reaches servers, pages and every listed setting from the k
   await expect(opener).toBeFocused();
 
   // Every setting the palette lists exists on the page it points to.
+  // The shell, and with it the Ctrl+K listener, mounts only once /api/me has
+  // answered, which can come after `goto` resolves on a slow runner (#198).
+  // Hold that answer back so the page is reliably not ready when `goto` is.
+  await page.route("**/api/me", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await route.fallback();
+  });
   await page.goto("/g/100");
+  // Wait for the page, as at the start of this test, before the first Ctrl+K.
+  await expect(
+    page.getByRole("heading", { name: "/switch モデル", level: 2 }),
+  ).toBeVisible();
   for (const setting of GUILD_SETTINGS) {
     await page.keyboard.press("Control+k");
     await input.fill(setting.label);
@@ -1229,6 +1572,22 @@ test("command palette reaches servers, pages and every listed setting from the k
       setting.label,
     ).toBeVisible();
   }
+  // And every app setting (#161) exists on 全体の設定.
+  for (const setting of APP_SETTINGS) {
+    await page.keyboard.press("Control+k");
+    await input.fill(setting.label);
+    await palette
+      .getByRole("option")
+      .filter({ hasText: "全体の設定" })
+      .filter({ hasText: setting.label })
+      .first()
+      .click();
+    await expect(page).toHaveURL(/\/settings$/);
+    await expect(
+      page.locator(`[data-row="${setting.row}"]`),
+      setting.label,
+    ).toBeVisible();
+  }
 });
 
 test("the server switcher filters by name or ID and keeps the kind of page", async ({
@@ -1237,8 +1596,12 @@ test("the server switcher filters by name or ID and keeps the kind of page", asy
   await mockApi(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/g/100/tools");
+  // The switcher sits beside the server's heading (#204). Its name says which
+  // server it is on; the heading next to it shows the same name.
   const switcher = page.getByRole("button", { name: /^サーバーを切り替える/ });
-  await expect(switcher).toContainText("Design workspace");
+  await expect(switcher).toHaveAccessibleName(
+    "サーバーを切り替える（今は Design workspace）",
+  );
   await switcher.click();
   const search = page.getByRole("combobox", { name: "サーバーを探す" });
   await expect(search).toBeFocused();
@@ -1253,7 +1616,9 @@ test("the server switcher filters by name or ID and keeps the kind of page", asy
   await expect(
     page.getByRole("heading", { name: "開発コミュニティ", level: 1 }),
   ).toBeVisible();
-  await expect(switcher).toContainText("開発コミュニティ");
+  await expect(switcher).toHaveAccessibleName(
+    "サーバーを切り替える（今は 開発コミュニティ）",
+  );
   await expect(switcher).toBeFocused();
   // Escape and a click elsewhere close it without moving.
   await switcher.click();
@@ -1265,22 +1630,15 @@ test("the server switcher filters by name or ID and keeps the kind of page", asy
   await expect(search).toBeHidden();
   await expect(page).toHaveURL(/\/g\/200\/tools$/);
 
-  // In the drawer, Escape closes the switcher first and the drawer second.
+  // Narrow screens: the same button, under the heading; Escape gives the focus back to it.
   await page.setViewportSize({ width: 390, height: 844 });
-  const toggle = page.getByRole("button", { name: "ナビゲーションを開く" });
-  await toggle.click();
-  await expect(switcher).toBeFocused();
   await switcher.click();
+  await expect(search).toBeFocused();
+  await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Escape");
   await expect(search).toBeHidden();
-  await expect(
-    page.getByRole("navigation", { name: "メイン", exact: true }),
-  ).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(
-    page.getByRole("navigation", { name: "メイン", exact: true }),
-  ).toBeHidden();
-  await expect(toggle).toBeFocused();
+  await expect(switcher).toBeFocused();
+  await expect(page).toHaveURL(/\/g\/200\/tools$/);
 });
 
 test("a save shows on the row and in the top bar, and a failed save rolls the control back", async ({
@@ -1302,7 +1660,7 @@ test("a save shows on the row and in the top bar, and a failed save rolls the co
   // Only an upper bound is promised: nothing tells the dashboard when the bot picked it up.
   await expect(status).toContainText("bot への反映は最大 30 秒");
   await expect(mark).toHaveText("保存済み");
-  // The saved mark, on the row and in the top bar, sends out one spark (#142).
+  // The saved mark, on the row and in the header, sends out one ring (.spark, #204).
   for (const spark of [
     mark.locator(".m.is-saved.spark"),
     status.locator(".save-glyph.spark"),
@@ -1321,19 +1679,18 @@ test("a save shows on the row and in the top bar, and a failed save rolls the co
   // Leaving a field without changing it writes nothing.
   await page
     .getByRole("navigation", { name: "メイン", exact: true })
-    .getByRole("link", { name: "ツールと挙動" })
+    .getByRole("link", { name: "全体の設定" })
     .click();
+  await expect(page).toHaveURL(/\/settings$/);
   const before = writes.length;
   await page.getByRole("textbox", { name: "MCP サーバー URL" }).focus();
   await page.keyboard.press("Tab");
   await page.getByRole("spinbutton", { name: "temperature" }).focus();
   await page.keyboard.press("Tab");
-  await page
-    .locator("#mcp")
-    .getByRole("button", { name: "OFF", exact: true })
-    .click();
+  await page.getByRole("combobox", { name: "voice-mode", exact: true }).click();
+  await page.getByRole("option", { name: "s2s", exact: true }).click();
   await expect
-    .poll(() => writes.slice(before).some((w) => w.body.mcp_enabled === false))
+    .poll(() => writes.slice(before).some((w) => w.body.voice_mode === "s2s"))
     .toBe(true);
   expect(
     writes
@@ -1342,7 +1699,7 @@ test("a save shows on the row and in the top bar, and a failed save rolls the co
   ).toBe(false);
 
   // The API refuses the next change.
-  await page.route("**/api/guilds/100/settings", (route) =>
+  await page.route("**/api/app-settings", (route) =>
     route.request().method() === "PATCH"
       ? route.fulfill({ status: 500, json: { error: "書き込めませんでした" } })
       : route.fallback(),
@@ -1353,7 +1710,7 @@ test("a save shows on the row and in the top bar, and a failed save rolls the co
   await page.getByRole("option", { name: "off", exact: true }).click();
   await expect(status).toHaveText("保存に失敗");
   await expect(exa).toHaveText("auto");
-  await expect(page.locator('[data-row="g-exa"] .row-mark')).toHaveText(
+  await expect(page.locator('[data-row="a-exa"] .row-mark')).toHaveText(
     "保存に失敗",
   );
   await expect(page.locator(".toast.is-danger")).toContainText(
@@ -1425,7 +1782,7 @@ test("実際の動作 shows what a combination of settings does, not just what w
 
   // Nothing interacts: the saved values are the ones in use.
   await page.goto("/g/100");
-  await expect(item("モデル")).toContainText("gpt-6-luna");
+  await expect(item("モデル")).toContainText("GPT-6 Luna");
   await expect(item("effort")).toHaveText(/^effort\s*max$/);
   await expect(item("サブエージェント")).toContainText("on");
   await expect(page.getByText("いまは使われません。")).toHaveCount(0);
@@ -1453,10 +1810,10 @@ test("実際の動作 shows what a combination of settings does, not just what w
   // …and with Jev 判定 off, Auto falls back to one fixed model.
   custom = { ...custom, jev_enabled: false };
   await page.reload();
-  await expect(item("モデル")).toContainText(AUTO_ROUTE_FALLBACK.model);
+  await expect(item("モデル")).toContainText(modelName(AUTO_ROUTE_FALLBACK));
   await expect(item("effort")).toContainText(AUTO_ROUTE_FALLBACK.effort);
   await expect(page.locator('[data-row="g-jev"]')).toContainText(
-    `毎回 ${AUTO_ROUTE_FALLBACK.model} / ${AUTO_ROUTE_FALLBACK.effort} で応答します。`,
+    `毎回 ${modelName(AUTO_ROUTE_FALLBACK)} / ${AUTO_ROUTE_FALLBACK.effort} で応答します。`,
   );
 
   // Ultra runs at xhigh and keeps the saved effort for later.
@@ -1478,6 +1835,153 @@ test("実際の動作 shows what a combination of settings does, not just what w
   await expect(item("Jev 行動選択")).toContainText("使わない");
   await expect(unused("g-jev-task")).toBeVisible();
   await expect(unused("g-effort")).toHaveCount(0);
+});
+
+// #204: the server list. One row a model, or a plain list; a tile says how the
+// server runs with the values the list API saves beside the model.
+test("the server list groups servers by model, shows how each runs, and remembers the view (#204)", async ({
+  page,
+}) => {
+  await mockApi(page);
+  const saved = { jev_enabled: true, icon: null };
+  await page.route("**/api/guilds", (route) =>
+    route.fulfill({
+      json: {
+        guilds: [
+          {
+            ...saved,
+            id: "100",
+            name: "Reading",
+            preset: "claude-haiku-5-5",
+            provider: "anthropic",
+            effort: "high",
+            subagent_mode: "multi",
+            can_manage: true,
+          },
+          {
+            ...saved,
+            id: "200",
+            name: "Lounge",
+            preset: "claude-haiku-5-5",
+            provider: "anthropic",
+            effort: "low",
+            subagent_mode: "off",
+            can_manage: false,
+          },
+          {
+            ...saved,
+            id: "300",
+            name: "Builders",
+            preset: "gpt-6-luna",
+            provider: "codex_plus",
+            effort: "max",
+            subagent_mode: "ultra",
+            can_manage: true,
+          },
+          {
+            ...saved,
+            id: "400",
+            name: "Fresh",
+            preset: null,
+            provider: null,
+            effort: null,
+            subagent_mode: "on",
+            can_manage: true,
+          },
+        ],
+      },
+    }),
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await expect(page.locator(".lead")).toHaveText(
+    "4 件のサーバーを開けます。設定を変えられるのは 3 件で、残りは見るだけです。",
+  );
+  // One row a model: the row with the most servers first, the servers without a model last.
+  const rows = page.locator(".board-row");
+  const tiles = page.locator(".guild-card");
+  const tile = (name: string) => tiles.filter({ hasText: name });
+  const haiku = modelName({ provider: "anthropic", model: "claude-haiku-5-5" });
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toHaveAccessibleName(`${haiku}（Anthropic）`);
+  await expect(rows.nth(0).getByRole("heading", { level: 2 })).toHaveText(
+    haiku,
+  );
+  await expect(rows.nth(0).locator(".board-label")).toContainText("Anthropic");
+  await expect(rows.nth(0).locator(".board-label")).toContainText("2 サーバー");
+  await expect(rows.nth(0).locator(".guild-card")).toHaveCount(2);
+  await expect(rows.nth(2)).toHaveAccessibleName(
+    "モデルを選んでいないサーバー",
+  );
+  // A tile says how the server runs, as 実際の動作 on its own page does: an Anthropic
+  // model runs without subagents whatever is saved, and Ultra raises the effort to xhigh.
+  await expect(tile("Reading")).toContainText(
+    "effort high ・ サブエージェント off",
+  );
+  await expect(tile("Builders")).toContainText(
+    "effort xhigh ・ サブエージェント ultra",
+  );
+  await expect(tile("Fresh")).toContainText("モデルを選んでいません");
+  // A server the user may only look at says so (#166).
+  await expect(tile("Lounge")).toContainText("見るだけ");
+  await expect(tile("Reading")).not.toContainText("見るだけ");
+  await page.screenshot({
+    path: "test-results/servers-board-1440.png",
+    fullPage: true,
+    animations: "disabled",
+  });
+
+  const scope = page.getByRole("group", { name: "表示するサーバー" });
+  await scope.getByRole("button", { name: /^見るだけ/ }).click();
+  await expect(tiles).toHaveText([/Lounge/]);
+  await expect(rows).toHaveCount(1);
+  await scope.getByRole("button", { name: /^管理できる/ }).click();
+  await expect(tiles).toHaveCount(3);
+  const search = page.getByRole("searchbox", { name: "サーバーを絞り込み" });
+  await search.fill("300");
+  await expect(tiles).toHaveText([/Builders/]);
+  await search.fill("no such server");
+  await expect(page.getByText("一致するサーバーがない")).toBeVisible();
+  await search.fill("");
+  await scope.getByRole("button", { name: /^すべて/ }).click();
+  await expect(tiles).toHaveCount(4);
+
+  // The plain list names the model on each tile, and the choice of view is kept.
+  const view = page.getByRole("group", { name: "並べ方" });
+  await view.getByRole("button", { name: "一覧" }).click();
+  await expect(rows).toHaveCount(0);
+  await expect(page.locator(".guild-grid .guild-card")).toHaveCount(4);
+  await expect(tile("Reading")).toContainText(haiku);
+  await expect(tile("Reading")).toContainText(
+    "effort high ・ サブエージェント off",
+  );
+  await page.reload();
+  await expect(view.getByRole("button", { name: "一覧" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.locator(".guild-grid .guild-card")).toHaveCount(4);
+
+  // Both views fit narrow screens.
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const name of ["モデル別", "一覧"]) {
+      await view.getByRole("button", { name }).click();
+      await expect(tiles).toHaveCount(4);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        `${name} at ${width}px`,
+      ).toBe(true);
+    }
+  }
+  await view.getByRole("button", { name: "モデル別" }).click();
+  await page.screenshot({
+    path: "test-results/servers-board-320.png",
+    fullPage: true,
+    animations: "disabled",
+  });
 });
 
 test("overlays stay inside narrow screens", async ({ page }) => {
@@ -1516,8 +2020,6 @@ test("overlays stay inside narrow screens", async ({ page }) => {
     await page.getByRole("button", { name: "アカウントメニュー" }).click();
     await fits(".pop");
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "ナビゲーションを開く" }).click();
-    await fits(".side");
     await page.getByRole("button", { name: /^サーバーを切り替える/ }).click();
     await fits(".switcher .pop");
   }
@@ -1597,9 +2099,7 @@ test("long names and URLs wrap or scroll inside their own frame", async ({
   }
 });
 
-test("on the login page only the dial's ring keeps turning, and it stops when the OS asks for less (#142)", async ({
-  page,
-}) => {
+test("nothing on the login page keeps moving (#204)", async ({ page }) => {
   await page.route("**/api/**", (route) =>
     route.fulfill({ status: 401, json: { error: "Unauthorized" } }),
   );
@@ -1616,8 +2116,15 @@ test("on the login page only the dial's ring keeps turning, and it stops when th
         )
         .map((el) => el.getAttribute("class")),
     );
-  expect(await looping()).toEqual(["spin"]);
+  expect(await looping()).toEqual([]);
+  // The card's entrance plays once, and not at all when the OS asks for less.
+  const seconds = () =>
+    page
+      .locator(".login-card")
+      .evaluate((el) => parseFloat(getComputedStyle(el).animationDuration));
+  expect(await seconds()).toBeCloseTo(0.38);
   await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await seconds()).toBeLessThan(0.001);
   expect(await looping()).toEqual([]);
 });
 
@@ -1647,7 +2154,34 @@ test("motion plays once, and not at all when the OS asks for less", async ({
   expect(await seconds()).toBeLessThan(0.001);
 });
 
-test("the one typeface is served by the app itself, and IDs use it too (#142)", async ({
+// A variable no rule defines makes its whole declaration invalid: a border or a
+// padding disappears without an error. That is how styles written for another
+// set of tokens break when the two are merged.
+test("every custom property the stylesheets read is defined (#204)", async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "サーバー", level: 1 }),
+  ).toBeVisible();
+  const missing = await page.evaluate(() => {
+    const css = [...document.styleSheets]
+      .flatMap((sheet) => [...sheet.cssRules])
+      .map((rule) => rule.cssText)
+      .join("\n");
+    const defined = new Set(
+      [...css.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]),
+    );
+    // Without a fallback only. Radix sets its own on the element it positions.
+    return [
+      ...new Set([...css.matchAll(/var\((--[\w-]+)\)/g)].map((m) => m[1]!)),
+    ].filter((name) => !defined.has(name) && !name.startsWith("--radix-"));
+  });
+  expect(missing).toEqual([]);
+});
+
+test("the typeface is served by the app itself, and IDs use the device's monospace (#204)", async ({
   page,
   baseURL,
 }) => {
@@ -1664,14 +2198,17 @@ test("the one typeface is served by the app itself, and IDs use it too (#142)", 
       .filter((face) => face.status === "loaded")
       .map((face) => face.family.replace(/"/g, "")),
   );
-  expect(loaded).toContain("Outfit");
-  // No monospace face any more: IDs, values and code are set in Outfit as well.
-  expect(loaded).not.toContain("Red Hat Mono");
+  // Inter is the one face the app ships; the faces it replaced are gone.
+  expect(loaded).toEqual(["Inter Variable"]);
+  expect(
+    await page.locator("h1").evaluate((el) => getComputedStyle(el).fontFamily),
+  ).toMatch(/^"?Inter Variable/);
+  // IDs, values and code are set in the device's monospace face, which is not shipped.
   expect(
     await page
       .locator(".page-head .sub .mono")
       .evaluate((el) => getComputedStyle(el).fontFamily),
-  ).toMatch(/^"?Outfit/);
+  ).toMatch(/^ui-monospace/);
   // No font host, no CDN: every request went to the dashboard's own origin.
   expect([...hosts]).toEqual([new URL(baseURL!).host]);
 });
@@ -1771,7 +2308,7 @@ test("Anthropic Workspace: Haiku with Ultra runs as ultra; other models and mode
     ...subagentModePatch("ultra"),
   };
   await page.goto("/g/100");
-  await expect(item("モデル")).toContainText("claude-haiku-5-5");
+  await expect(item("モデル")).toContainText("Claude Haiku 5.5");
   await expect(item("モデル")).toContainText("Anthropic Workspace");
   await expect(item("サブエージェント")).toHaveText(
     /^サブエージェント\s*ultra/,
@@ -1927,13 +2464,14 @@ test("an Anthropic Workspace preset is offered as the main model, never as a sub
   );
   const haiku = rows.filter({ hasText: "anthropic-workspace-haiku-5-5" });
   await expect(haiku).toHaveAttribute("aria-pressed", "true");
+  await expect(haiku.locator(".p-model")).toHaveText("Claude Haiku 5.5");
   await expect(haiku.locator(".p-prov")).toHaveText("Anthropic Workspace");
   await rows.filter({ hasText: "anthropic-workspace-sonnet-5-5" }).click();
   await expect
     .poll(() => writes.at(-1)?.preset)
     .toBe("anthropic-workspace-sonnet-5-5");
   await expect(page.locator('[data-row="g-preset"] .model-card')).toContainText(
-    "claude-sonnet-5-5",
+    "Claude Sonnet 5.5",
   );
 
   // A subagent Hibana runs itself cannot be on one (the API refuses it): a new
@@ -2048,7 +2586,10 @@ test("the server list and the model list tell Anthropic Workspace from Anthropic
       exact: true,
     }),
   });
-  await expect(row.locator(".cell-sub")).toHaveText("Anthropic Workspace");
+  await expect(row.locator(".cell-title")).toHaveText("Claude Haiku 5.5");
+  await expect(row.locator(".cell-sub")).toHaveText(
+    "Anthropic Workspace · claude-haiku-5-5",
+  );
   await expect(row.locator(".badge")).toHaveCount(0);
   await expect(
     row.getByRole("button", { name: "非公開", exact: true }),
@@ -2229,3 +2770,88 @@ for (const staff of [true, false])
       )
       .toBe(true);
   });
+
+// #166: members open a server's pages and only look. Every control that
+// changes something is disabled, reading stays possible, and nothing is sent.
+test("a member who does not manage the server sees its pages read-only", async ({
+  page,
+}) => {
+  const writes = await mockApi(page, false, false);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const note = page.getByText("変更できるのは、Discord の「サーバー管理」");
+
+  await page.goto("/g/100");
+  await expect(note).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "モデルを変更" }),
+  ).toBeDisabled();
+  // The effective values are still shown.
+  await expect(page.getByText("実際の動作")).toBeVisible();
+
+  await page.goto("/g/100/tools");
+  await expect(note).toBeVisible();
+  for (const button of await page
+    .getByRole("group", { name: "thread-only", exact: true })
+    .getByRole("button")
+    .all())
+    await expect(button).toBeDisabled();
+
+  await page.goto("/g/100/context");
+  await expect(page.getByRole("textbox").first()).toBeDisabled();
+
+  await page.goto("/g/100/skills");
+  await expect(note).toBeVisible();
+  for (const name of ["作成", "インポート"])
+    await expect(
+      page.getByRole("button", { name, exact: true }),
+    ).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "code-review を削除" }),
+  ).toBeDisabled();
+  // Looking and downloading change nothing.
+  await expect(
+    page.getByRole("button", { name: "code-review をダウンロード" }),
+  ).toBeEnabled();
+  await page.getByRole("button", { name: "code-review", exact: true }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.getByRole("button", { name: "閉じる", exact: true }).click();
+
+  await page.goto("/g/100/artifacts");
+  await expect(note).toBeVisible();
+  for (const name of ["1ヶ月", "永久化"])
+    await expect(
+      page.getByRole("button", { name, exact: true }),
+    ).toBeDisabled();
+  await expect(
+    page.getByRole("link", { name: /research-report/ }),
+  ).toBeVisible();
+
+  // The all-artifacts page goes by the server list.
+  await page.goto("/artifacts");
+  await expect(
+    page.getByRole("button", { name: "永久化", exact: true }),
+  ).toBeDisabled();
+  expect(writes).toEqual([]);
+});
+
+test("those who manage the server get the same pages enabled", async ({
+  page,
+}) => {
+  const writes = await mockApi(page, false, true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/g/100/tools");
+  await expect(
+    page.getByText("変更できるのは、Discord の「サーバー管理」"),
+  ).toBeHidden();
+  await page
+    .getByRole("group", { name: "thread-only", exact: true })
+    .getByRole("button", { name: "ON", exact: true })
+    .click();
+  await expect
+    .poll(() => writes.map((w) => w.body))
+    .toContainEqual({ thread_only: true });
+  await page.goto("/artifacts");
+  await expect(
+    page.getByRole("button", { name: "永久化", exact: true }),
+  ).toBeEnabled();
+});

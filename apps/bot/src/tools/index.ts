@@ -12,6 +12,10 @@ import {
   triggerWordSchema,
 } from "@hibana/shared/settings";
 import { roleAllowsTool, workflowAgentAllowsTool } from "../agent-roles";
+import {
+  MANAGE_SERVER_REQUIRED,
+  canManageServerSettings,
+} from "../guild-permission";
 import { workflowsEnabled } from "../ultracode";
 import {
   sandboxFiles,
@@ -87,8 +91,10 @@ import { Sandbox, safePath, quote, filesUnder } from "./sandbox";
 import { DiscordTools, ADMIN_TOOLS } from "./discord";
 import { Skills } from "./skills";
 import { Sites } from "./sites";
+import { WorkspaceExporter } from "../workspace-export";
 import { Media } from "./media";
 import { Vpn } from "./vpn";
+import { McpTools } from "./mcp";
 import { WebTools } from "./web";
 import { ImageTools } from "./image";
 import { askQuestions, questionsSchema } from "./questions";
@@ -125,9 +131,11 @@ export class ToolRegistry {
   readonly discord: DiscordTools;
   readonly skills: Skills;
   readonly sites: Sites;
+  readonly exports: WorkspaceExporter;
   readonly media: Media;
   readonly vpn: Vpn;
   readonly web: WebTools;
+  readonly mcp: McpTools;
   readonly image: ImageTools;
   readonly jev: JevClient;
   /** How images for Jev are fetched; tests replace it to stay offline. */
@@ -157,9 +165,17 @@ export class ToolRegistry {
     this.discord = new DiscordTools(client, runtime, this.sandbox);
     this.skills = new Skills(runtime.config);
     this.sites = new Sites(runtime.config, this.sandbox);
+    this.exports = new WorkspaceExporter(
+      runtime.config,
+      runtime,
+      this.sandbox,
+      this.sites,
+    );
+    this.sites.setExportLookup((token) => this.exports.lookup(token));
     this.media = new Media(this.sandbox, log);
     this.vpn = new Vpn(runtime.config, this.sandbox, { log });
-    this.web = new WebTools(runtime.config, runtime);
+    this.web = new WebTools(runtime.config);
+    this.mcp = new McpTools(runtime, this.sandbox, log);
     this.image = new ImageTools(runtime.config, this.sandbox);
     this.jev = new JevClient(runtime.config);
     this.subagents = new Semaphore(runtime.config.subagentConcurrency);
@@ -189,12 +205,17 @@ export class ToolRegistry {
     await this.sandbox.probe();
     await this.skills.load();
     await this.sites.load();
+    await this.exports.load();
     await this.sites.start();
     await this.vpn.load();
     this.maintenance = setInterval(() => {
       if (this.sweeping) return;
       this.sweeping = true;
-      void Promise.all([this.sandbox.sweep(), this.sites.sweep()])
+      void Promise.all([
+        this.sandbox.sweep(),
+        this.sites.sweep(),
+        this.exports.sweep(),
+      ])
         .catch((e) =>
           console.error(
             "Maintenance failed:",
@@ -580,7 +601,7 @@ export class ToolRegistry {
       config.toolsEnabled &&
       config.webSearch &&
       config.anthropicWorkspace.web &&
-      this.runtime.guild(ctx.guildId).exa_mode !== "off"
+      this.runtime.app().exa_mode !== "off"
     );
   }
   tools(ctx: Context) {
@@ -792,6 +813,25 @@ export class ToolRegistry {
       );
     refuseFileArguments(name, args);
     return runWorkspaceTool(this.workspaceHost, name, args, ctx);
+  }
+  /**
+   * A server's settings change only for those who manage it (#166), whoever
+   * the model is acting for. Staff are known without asking Discord; anyone
+   * else is looked up as a member, as `gh_login` does.
+   */
+  private async requireServerManager(guildId: string, userId: string) {
+    const role = this.runtime.role(userId);
+    if (role === "administrator" || role === "moderator") return;
+    const guild = await this.client.guilds.fetch(guildId);
+    const member = await guild.members.fetch(userId);
+    if (
+      !canManageServerSettings({
+        role,
+        owner: guild.ownerId === userId,
+        permissions: member.permissions,
+      })
+    )
+      throw new Error(MANAGE_SERVER_REQUIRED);
   }
   private async runTool(name: string, a: Json, ctx: Context): Promise<unknown> {
     if (name === "image_generation_status") return this.image.status(ctx);
@@ -1048,7 +1088,7 @@ export class ToolRegistry {
         { ...a, case_insensitive: a["-i"], max_matches: a.head_limit ?? 100 },
         ctx,
       );
-    if (/^mcp_/.test(name)) return this.web.remote(name, a, ctx);
+    if (/^mcp_/.test(name)) return this.mcp.run(name, a, ctx);
     if (
       ["websearch", "web_fetch_exa", "web_search_advanced_exa"].includes(name)
     )
@@ -1117,6 +1157,8 @@ export class ToolRegistry {
     if (name === "get_user_context")
       return this.runtime.resolve(ctx.guildId, ctx.userId).context;
     if (name === "set_user_context") {
+      // In a server this is the server's context, which every speaker shares.
+      if (ctx.guildId) await this.requireServerManager(ctx.guildId, ctx.userId);
       const current = this.runtime.resolve(ctx.guildId, ctx.userId).context;
       await this.runtime.setContext(ctx.guildId, ctx.userId, {
         text:
@@ -1135,10 +1177,37 @@ export class ToolRegistry {
           this.runtime.config.extraTriggers,
         ),
       };
-    if (
-      ["set_bot_model", "set_thread_history", "set_triggers"].includes(name)
-    ) {
+    // The thread history is an app setting (#161): one value for every
+    // server and DM, which only a Moderator or an Administrator may change.
+    if (name === "set_thread_history") {
+      // The summary fields change only themselves (#124); the retention is
+      // written when asked for, or when nothing else is.
+      const summary =
+        a.compaction !== undefined || a.compaction_tokens !== undefined;
+      const age =
+        a.reset || a.seconds !== undefined || a.hours !== undefined || !summary;
+      const patch: Json = {
+        ...(age
+          ? {
+              thread_history_max_age_secs: a.reset
+                ? null
+                : Number(a.seconds ?? Number(a.hours) * 3600),
+            }
+          : {}),
+        ...(a.compaction === undefined
+          ? {}
+          : {
+              thread_compaction: a.compaction === "reset" ? null : a.compaction,
+            }),
+        ...(a.compaction_tokens === undefined
+          ? {}
+          : { thread_compaction_tokens: Number(a.compaction_tokens) }),
+      };
+      return this.runtime.patchApp(patch, ctx.userId);
+    }
+    if (["set_bot_model", "set_triggers"].includes(name)) {
       if (!ctx.guildId) throw new Error("Settings changes require a guild");
+      await this.requireServerManager(ctx.guildId, ctx.userId);
       let patch: Json = {};
       if (name === "set_bot_model") {
         const preset =
@@ -1162,35 +1231,6 @@ export class ToolRegistry {
                 ? {}
                 : { effort: a.effort === "default" ? null : a.effort }),
             };
-      }
-      if (name === "set_thread_history") {
-        // The summary fields change only themselves (#124); the retention is
-        // written when asked for, or when nothing else is.
-        const summary =
-          a.compaction !== undefined || a.compaction_tokens !== undefined;
-        const age =
-          a.reset ||
-          a.seconds !== undefined ||
-          a.hours !== undefined ||
-          !summary;
-        patch = {
-          ...(age
-            ? {
-                thread_history_max_age_secs: a.reset
-                  ? null
-                  : Number(a.seconds ?? Number(a.hours) * 3600),
-              }
-            : {}),
-          ...(a.compaction === undefined
-            ? {}
-            : {
-                thread_compaction:
-                  a.compaction === "reset" ? null : a.compaction,
-              }),
-          ...(a.compaction_tokens === undefined
-            ? {}
-            : { thread_compaction_tokens: Number(a.compaction_tokens) }),
-        };
       }
       if (name === "set_triggers") {
         const guild = this.runtime.guild(ctx.guildId);
@@ -1419,6 +1459,7 @@ export class ToolRegistry {
     this.vpn.close();
     await this.media.close();
     await this.sandbox.close();
+    this.exports.stop();
     this.sites.stop();
   }
 }

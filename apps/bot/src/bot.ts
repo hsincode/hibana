@@ -32,10 +32,13 @@ import { Voice } from "./voice";
 import { Recorder } from "./recording";
 import { AudioQuota } from "./recording-audio";
 import { DiscordRecordingPort } from "./recording-discord";
+import { ScheduleAssets } from "./schedule-assets";
+import { Scheduler } from "./schedules";
+import { DiscordScheduleTarget } from "./schedule-discord";
 import { recordingPlayer } from "./recording-player/build";
 import { commands, handleCommand } from "./commands";
 import { imagePrompt, shouldRespond, splitMessage } from "./triggers";
-import { assemblePrompt } from "./harness";
+import { promptMessages, promptSections, promptUpdates } from "./harness";
 import {
   conversationKey,
   harnessFor,
@@ -128,13 +131,14 @@ export class Hibana {
   readonly workspace: Workspace;
   routes: RouteMemory;
   private fallbackAnnounced = new Set<string>();
-  /** Channels told that the budget fallback is on (#89), until it ends. */
-  private budgetAnnounced = new Set<string>();
   readonly tools: ToolRegistry;
   readonly sync: WebSync;
   readonly voice: Voice;
   /** Meeting recordings (#118). */
   readonly recorder: Recorder;
+  /** Scheduled actions (定時アクション), started once Discord is ready. */
+  readonly scheduler: Scheduler;
+  readonly assets: ScheduleAssets;
   private active = new Map<string, Active>();
   /** Steering prompts that carried the "ultracode" keyword. */
   private keywordPrompts = new WeakSet<Message>();
@@ -223,6 +227,33 @@ export class Hibana {
       // The dashboard lists the artifact a recording became (#138).
       published: () => this.track(this.sync.publishAssets()),
     });
+    this.scheduler = new Scheduler({
+      dataDir: config.dataDir,
+      statePath: join(config.dataDir, "schedules_state.json"),
+      schedules: () => this.runtime.snapshot.schedules ?? {},
+      disabled: (id) => this.runtime.guild(id).bot_disabled,
+      // Where the bot already is in voice: never joins for a clip.
+      target: new DiscordScheduleTarget(this.client, [
+        this.voice,
+        this.recorder,
+      ]),
+      report: (e) => this.report(e),
+      log: (message, fields) => this.log.info(fields, message),
+      reportAssets:
+        config.webApiUrl && config.internalToken
+          ? (guilds) =>
+              this.runtime.remote(
+                "/internal/schedule-assets",
+                "PUT",
+                { guilds },
+                this.shutdown.signal,
+              )
+          : undefined,
+    });
+    this.assets = new ScheduleAssets({
+      dataDir: config.dataDir,
+      changed: () => this.scheduler.assetsChanged(),
+    });
     // A server has one voice connection: a recording keeps `/join` out.
     this.voice.busy = (id) =>
       this.recorder.active(id)
@@ -230,7 +261,6 @@ export class Hibana {
         : undefined;
     this.runtime.onChange = (id) => this.history.clearGuild(id);
     this.runtime.onBudgetChange = (state) => {
-      if (!state.low) this.budgetAnnounced.clear();
       this.log.info(
         {
           ...state,
@@ -326,6 +356,7 @@ export class Hibana {
             this.usage,
             this.workspace,
             this.recorder,
+            this.assets,
           ),
         );
     });
@@ -360,6 +391,7 @@ export class Hibana {
     this.track(this.recorder.recover());
     for (const id of this.client.guilds.cache.keys())
       await this.runtime.initializeGuild(id);
+    this.scheduler.start();
     const applicationId = this.client.application!.id;
     await this.client.rest.put(
       this.config.commandGuildId
@@ -767,13 +799,6 @@ export class Hibana {
       workspaceVariant(settings),
     );
     const ultracode = settings.ultracode;
-    // Once the month's budget is low, the settings API switches the stored
-    // settings to the fallback (#121); a turn runs on what is stored, so a
-    // model picked afterwards runs as picked. A turn still on what the switch
-    // wrote says so, once per channel.
-    const budgetNotice =
-      this.runtime.onBudgetFallback(settings.selection) &&
-      !this.budgetAnnounced.has(ctx.channelId);
     // An auto preset is replaced below, once the history is known.
     let selection = turnSelection(settings.selection, ultracode);
     const started = Date.now();
@@ -836,13 +861,22 @@ export class Hibana {
       // history like the turn will, so the summary reads the conversation
       // from the cache instead of writing it again (#109).
       failurePhase = "prompt_assembly";
-      const prefix = workspace
-        ? []
-        : await assemblePrompt(
+      const prompt = workspace
+        ? undefined
+        : await promptSections(
             this.runtime,
             ctx,
             this.config.skillsEnabled ? await this.tools.skillCatalog(ctx) : "",
           );
+      // A conversation's later turns open with the settings its first request
+      // sent, whoever speaks and whatever was stored since; what differs for
+      // this turn is added after the history, below (#177). The system text
+      // is the deployed one.
+      const opening =
+        prompt && (this.history.opening(ctx.channelId) ?? prompt.sections);
+      if (opening) this.history.keepOpening(ctx.channelId, opening);
+      const prefix =
+        prompt && opening ? promptMessages(prompt.system, opening) : [];
       if (ctx.thread && !pending && !workspace) {
         failurePhase = "history_compaction";
         // An auto preset has no model until it is routed below, so its
@@ -884,12 +918,18 @@ export class Hibana {
         );
       }
       let routeUsage: Usage | undefined;
-      if (budgetNotice) {
-        this.budgetAnnounced.add(ctx.channelId);
+      // Once the month's budget is low, the settings API switches the stored
+      // settings to the fallback (#121); a turn runs on what is stored, so a
+      // model picked afterwards runs as picked. A turn still on what the
+      // switch wrote says so, once a server (a user in direct messages) a
+      // billing month (#159): the API switches once a billing month (#128).
+      if (
+        this.runtime.onBudgetFallback(settings.selection) &&
+        (await this.runtime.takeBudgetNotice(ctx.guildId ?? `dm:${ctx.userId}`))
+      )
         await send(
           budgetHeader(settings.selection, this.runtime.budgetThreshold()),
         );
-      }
       if (isAutoRoute(settings.selection)) {
         const route = await this.autoRoute(ctx, text, prior, pending);
         routeUsage = route.usage;
@@ -943,6 +983,10 @@ export class Hibana {
         const note = resumeNote(messages);
         if (note) messages.push(note);
       }
+      // After the person's message, where the turn's other notes go: the
+      // history before it stays as it was sent.
+      if (prompt && opening)
+        messages.push(...promptUpdates(opening, prompt.sections, messages));
       failurePhase = "checkpoint_save";
       await this.saveCheckpoint(ctx, messages, seed, key);
       checkpointPersisted = true;
@@ -1231,6 +1275,7 @@ export class Hibana {
   async close() {
     this.shutdown.abort(new Error("Shutdown"));
     this.sync.stop();
+    await this.scheduler.close();
     this.voice.close();
     // Leaves at once; what was recorded stays on disk for the next start.
     await this.recorder.close();

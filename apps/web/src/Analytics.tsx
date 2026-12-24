@@ -7,9 +7,10 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { Link } from "react-router-dom";
+import { modelName } from "@hibana/shared/catalog";
 import { billingBounds, billingMonth } from "@hibana/shared/billing";
 import { api } from "./api";
-import { BudgetFallbackPanel } from "./BudgetFallback";
 import {
   Alert,
   Badge,
@@ -312,11 +313,12 @@ export function AnalyticsPage({
           today={report.current ? today : undefined}
         />
       )}
-      {/* 判定は今月のものなので、過去の月を見ている間も同じ内容を出す。今日の推計が
-          読み直されるたびに、この枠の状態も読み直す。 */}
-      <BudgetFallbackPanel
-        reloadKey={`${reloads}:${today.data?.fetched_at ?? ""}`}
-      />
+      {/* 予算が少ないときのモデルと閾値は、全体の設定に移した（#161）。 */}
+      <p className="moved-note">
+        予算が少ないときのモデルと閾値は
+        <Link to="/settings">全体の設定</Link>
+        にあります。
+      </p>
       {canViewUsage && <UsagePanel month={shown} reloadKey={reloads} />}
     </div>
   );
@@ -460,7 +462,7 @@ function UsagePanel({
                   {shown.models.map((m) => (
                     <tr key={`${m.provider}/${m.model}`}>
                       <td>{m.provider || "不明"}</td>
-                      <td>{m.model || "不明"}</td>
+                      <td>{m.model ? modelName(m) : "不明"}</td>
                       <td className="num">{count(m.turns)}</td>
                     </tr>
                   ))}
@@ -716,7 +718,15 @@ const tokenFormat = new Intl.NumberFormat("ja-JP");
 /** 推計が何を数えて、何を数えていないか。 */
 function TodayNote({ t }: { t: CostToday }) {
   const left = t.unpriced.reduce((sum, u) => sum + u.tokens, 0);
-  const models = [...new Set(t.unpriced.map((u) => u.model ?? "不明なモデル"))];
+  const models = [
+    ...new Set(
+      t.unpriced.map((u) =>
+        u.model
+          ? modelName({ provider: "anthropic", model: u.model })
+          : "不明なモデル",
+      ),
+    ),
+  ];
   return (
     <>
       {/* 時刻は「取得」の時刻と同じく、ブラウザの時間帯で出す。日の始まりだけ UTC と書く。 */}
@@ -902,12 +912,8 @@ function CostChart({ m }: { m: CostMonth }) {
                 height="5"
                 patternTransform="rotate(45)"
               >
-                <rect width="5" height="5" style={{ fill: "var(--danger)" }} />
-                <rect
-                  width="2"
-                  height="5"
-                  style={{ fill: "var(--danger-deep)" }}
-                />
+                <rect className="chart-over-a" width="5" height="5" />
+                <rect className="chart-over-b" width="2" height="5" />
               </pattern>
             </defs>
             {active !== null && (
@@ -949,14 +955,14 @@ function CostChart({ m }: { m: CostMonth }) {
               return (
                 <path
                   key={d.date}
-                  // 超過は赤と斜線のまま。それ以外は線の色で、選んだ日だけ琥珀（#142）。
+                  // 超過は赤と斜線のまま。それ以外は無彩色で、選んだ日だけアクセント（#204）。
                   className={`chart-bar${d.over ? " is-over" : i === active ? " is-sel" : ""}`}
                   // 棒は左の日から順に伸びる。
                   style={
                     {
                       "--i": i,
                       ...(d.over && {
-                        fill: `url(#${defs}-over) var(--danger)`,
+                        fill: `url(#${defs}-over) var(--bad)`,
                       }),
                     } as CSSProperties
                   }

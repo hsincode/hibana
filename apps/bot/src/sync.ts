@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { WorkspaceExportResult } from "@hibana/shared/exports";
 import { Runtime, type Snapshot } from "./runtime";
 import { ToolRegistry } from "./tools";
 import { sleep, Serial } from "./io";
@@ -40,6 +41,8 @@ export class WebSync {
   private queue = new Serial();
   /** Capabilities and assets reached the API since this process started. */
   private announced = false;
+  /** Snapshot version last acknowledged to `/internal/snapshot/ack` (#185). */
+  private ackedVersion?: number;
   /** Digests of the lists the API last accepted. */
   private published: { sites?: string; skills?: string } = {};
   /** When `/internal/budget` was last asked, answered or not. */
@@ -78,6 +81,7 @@ export class WebSync {
         low?: unknown;
         remaining_after_today_usd?: unknown;
         threshold_usd?: unknown;
+        month?: unknown;
       };
       if (body.configured === false) {
         await this.runtime.setBudget({
@@ -100,6 +104,10 @@ export class WebSync {
         Number.isFinite(body.threshold_usd)
           ? { threshold_usd: body.threshold_usd }
           : {}),
+        // Which month's switch the Discord notice was posted for.
+        ...(typeof body.month === "string" && /^\d{4}-\d{2}$/.test(body.month)
+          ? { month: body.month }
+          : {}),
         checked_at: now,
       });
     } catch (e) {
@@ -121,7 +129,13 @@ export class WebSync {
         ]),
         redirect: "error",
       });
-      if (r.status === 304) return;
+      if (r.status === 304) {
+        // Retry a previously failed ack for the version already applied locally.
+        const current = this.runtime.snapshot.version;
+        if (current !== undefined && this.ackedVersion !== current)
+          await this.ackSnapshot(current);
+        return;
+      }
       if (!r.ok) throw new Error(`Settings snapshot HTTP ${r.status}`);
       const snapshot = (await r.json()) as Snapshot;
       // The first snapshot this bot ever holds (none was restored from disk)
@@ -132,6 +146,8 @@ export class WebSync {
       );
       this.etag = r.headers.get("etag") ?? undefined;
       await this.runtime.persist();
+      if (typeof snapshot.version === "number")
+        await this.ackSnapshot(snapshot.version);
       for (const command of snapshot.artifact_commands ?? []) {
         await this.tools.sites.applyCommand(command);
         await this.runtime.remote("/internal/artifacts/ack", "POST", {
@@ -175,9 +191,45 @@ export class WebSync {
           result,
         });
       }
+      for (const command of snapshot.workspace_export_commands ?? []) {
+        let result: WorkspaceExportResult;
+        try {
+          result = await this.tools.exports.create(
+            command.guild_id,
+            Boolean(command.include_settings),
+          );
+        } catch (e) {
+          result = {
+            ok: false,
+            error: e instanceof Error ? e.message : String(e),
+          };
+        }
+        await this.runtime.remote("/internal/exports/ack", "POST", {
+          id: command.id,
+          result,
+        });
+      }
       if (snapshot.skill_commands?.length || snapshot.artifact_commands?.length)
         await this.publishAssets();
     });
+  }
+  /**
+   * Tells the settings API which snapshot version this process has applied and
+   * persisted (#185). Never throws: a blip must not break the sync loop or
+   * command handling, and the next poll retries when `ackedVersion` still lags.
+   */
+  private async ackSnapshot(version: number) {
+    try {
+      await this.runtime.remote(
+        "/internal/snapshot/ack",
+        "POST",
+        { version },
+        this.abort.signal,
+      );
+      this.ackedVersion = version;
+    } catch (e) {
+      if (!this.abort.signal.aborted) this.onError(e);
+    }
   }
   async publishAssets() {
     return this.assetQueue.run(async () => {

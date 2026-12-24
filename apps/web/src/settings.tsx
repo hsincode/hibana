@@ -4,7 +4,7 @@ import type {
   ServiceTier,
 } from "@hibana/shared/settings";
 import { modelEffort, type MultiAgentRoles } from "@hibana/shared/settings";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { Preset } from "./api";
 import {
   Row,
@@ -13,7 +13,8 @@ import {
   type SaveMarks,
   type SaveState,
 } from "./save";
-import { BoolSeg, Icon, Section } from "./ui";
+import { useTrackBotSync } from "./sync";
+import { BoolSeg, Icon, Section, SubjectContext } from "./ui";
 
 /* ============================================================
    サーバー設定とマイ設定で共用するもの
@@ -130,12 +131,15 @@ export function useOptimisticPatch<T extends OverlaySettings>(opts: {
   settings: T | null;
   setSettings: (next: T) => void;
   presets: Preset[];
-  send: (body: Record<string, unknown>) => Promise<{ settings: T }>;
+  send: (
+    body: Record<string, unknown>,
+  ) => Promise<{ settings: T; snapshot_version?: number }>;
   onError: (message: string) => void;
   scope?: string;
   /** マイ設定の「デフォルト」は null。サーバー設定のリセットとは表示を分ける。 */
   blankReset?: boolean;
 }): { patch: PatchFn; save: SaveState; marks: SaveMarks } {
+  const trackBotSync = useTrackBotSync();
   const [save, setSave] = useState<SaveState>("idle");
   const [marks, setMarks] = useState<Record<string, Mark>>({});
   const [pulses, setPulses] = useState<Record<string, Pulse>>({});
@@ -222,6 +226,8 @@ export function useOptimisticPatch<T extends OverlaySettings>(opts: {
         optsRef.current;
       try {
         const r = await send(merged);
+        // 保存が成立したら、別サーバーへ移っていても bot への反映追跡を始める（#185）。
+        trackBotSync(r.snapshot_version);
         // 応答を待つ間に別のサーバーへ移っていたら、前のサーバーの結果は捨てる。
         if (scope !== lastScope.current) return;
         confirmedRef.current = r.settings;
@@ -263,7 +269,7 @@ export function useOptimisticPatch<T extends OverlaySettings>(opts: {
         }
       }
     })();
-  }, [pulse, setMark]);
+  }, [pulse, setMark, trackBotSync]);
 
   const patch = useCallback<PatchFn>(
     (body, row) => {
@@ -311,6 +317,7 @@ export function ContextSection({
 }) {
   const inherit = scope === "me";
   const px = inherit ? "me" : "g";
+  const subject = useContext(SubjectContext);
   const text = draft ?? value;
   const dirty = text !== value;
   // 保存や巻き戻しで保存値が書きかけと同じになったら、書きかけを手放す。
@@ -324,7 +331,7 @@ export function ContextSection({
       title={inherit ? "ユーザーコンテキスト" : "サーバーコンテキスト"}
       desc={
         inherit
-          ? "空のままならサーバーのコンテキストに従います。文章を保存したときだけ、あなたへの応答に追加します。"
+          ? `空のままならサーバーのコンテキストに従います。文章を保存したときだけ、${subject}への応答に追加します。`
           : "このサーバーでの応答に常に添える前提テキスト。"
       }
     >

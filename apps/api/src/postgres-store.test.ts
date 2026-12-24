@@ -5,6 +5,8 @@ import { emptyGuild, emptyUserOverride } from "./settings";
 import {
   assertPostgresUrl,
   isStaleConnection,
+  loadAppSettings,
+  patchAppSettings,
   PostgresStore,
   type SqlClient,
 } from "./store";
@@ -180,6 +182,7 @@ const TABLES = [
   "logs",
   "usage_daily",
   "site_history",
+  "guild_schedules",
 ];
 
 function logEntry(over: Partial<LogEntry>): LogEntry {
@@ -257,6 +260,33 @@ describe.skipIf(!local)("PostgresStore against Postgres", () => {
     await admin.unsafe(`DROP ROLE hibana_anon_probe`);
   });
 
+  test("scheduled actions are kept per server, replaced whole and bump the version", async () => {
+    const schedule = {
+      id: "a1",
+      name: "2時",
+      enabled: true,
+      time: "02:00",
+      time_zone: "Asia/Tokyo",
+      actions: [{ type: "voice_clip" as const, audio: "ema.wav" }],
+    };
+    const before = await store.version();
+    await store.putSchedules("g-sched", [schedule]);
+    expect(await store.version()).toBe(before + 1);
+    expect(await store.getSchedules("g-sched")).toEqual([schedule]);
+    expect((await store.allSchedules())["g-sched"]).toEqual([schedule]);
+    // A row the schema no longer accepts is left out, not served. (`::text`
+    // first: this client prepares statements and would send the JSON as a
+    // JSON string.)
+    await admin`UPDATE guild_schedules SET schedules = ${JSON.stringify([
+      schedule,
+      { ...schedule, id: "b", time: "25:00" },
+    ])}::text::jsonb WHERE guild_id = 'g-sched'`;
+    expect(await store.getSchedules("g-sched")).toEqual([schedule]);
+    await store.putSchedules("g-sched", []);
+    expect(await store.getSchedules("g-sched")).toEqual([]);
+    expect((await store.allSchedules())["g-sched"]).toBeUndefined();
+  });
+
   test("meta, compareMeta and the version counter", async () => {
     await store.setMeta("k", "a");
     expect(await store.getMeta("k")).toBe("a");
@@ -271,12 +301,12 @@ describe.skipIf(!local)("PostgresStore against Postgres", () => {
   test("guilds, user contexts and user overrides round-trip JSONB", async () => {
     const guild = {
       ...emptyGuild(),
-      mcp_url: "https://例え.jp/mcp",
+      extra_triggers: ["例え"],
       thread_only: true,
     };
     await store.putGuild("g1", guild);
     expect(await store.getGuild("g1")).toMatchObject({
-      mcp_url: "https://例え.jp/mcp",
+      extra_triggers: ["例え"],
       thread_only: true,
     });
     expect(Object.keys(await store.allGuilds())).toEqual(["g1"]);
@@ -291,6 +321,43 @@ describe.skipIf(!local)("PostgresStore against Postgres", () => {
     await store.putUserOverride("u1", emptyUserOverride());
     expect(await store.getUserOverride("u1")).toEqual(emptyUserOverride());
     expect(Object.keys(await store.allUserOverrides())).toContain("u1");
+  });
+
+  test("the app settings start once from what most server rows had, before the rows are rewritten without them (#161)", async () => {
+    await admin.unsafe(`DELETE FROM meta WHERE key = 'app_settings'`);
+    await admin.unsafe(`DELETE FROM guilds`);
+    // Rows as the API before #161 stored them, written behind the store's back.
+    for (const [id, temperature, exa] of [
+      ["a", 1, "on"],
+      ["b", 0.7, "on"],
+      ["c", 0.7, "auto"],
+    ] as const) {
+      const row = JSON.stringify({
+        ...emptyGuild(),
+        temperature,
+        exa_mode: exa,
+      });
+      // A literal, not a parameter: a prepared statement would store the
+      // text as a JSON string (the store itself runs with `prepare: false`).
+      await admin.unsafe(
+        `INSERT INTO guilds (guild_id, settings) VALUES ('${id}', '${row}'::jsonb)`,
+      );
+    }
+    await store.migrate();
+    const first = await loadAppSettings(store);
+    expect(first.temperature).toBe(0.7);
+    expect(first.exa_mode).toBe("on");
+    // The rewrite at start leaves them out of the rows.
+    const [a] =
+      (await admin`SELECT settings FROM guilds WHERE guild_id = 'a'`) as {
+        settings: Record<string, unknown>;
+      }[];
+    expect("temperature" in a!.settings).toBe(false);
+    expect("exa_mode" in a!.settings).toBe(false);
+    // A later start keeps a change.
+    await patchAppSettings(store, { temperature: 1.9 });
+    await store.migrate();
+    expect((await loadAppSettings(store)).temperature).toBe(1.9);
   });
 
   test("users, sessions, OAuth state and the block list", async () => {

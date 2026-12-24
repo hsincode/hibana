@@ -98,7 +98,7 @@ CIが使うactionはcommit SHAで、Vercel CLIは `tools/vercel/bun.lock` で固
 
 Vercelの既定Bunはlockfile v2を読めなかったため、各 `vercel.json` でBun 1.4.4によるインストールを指定しています。共有パッケージはpostinstallでJavaScriptへビルドし、Vercel Functionsにも解決可能なexportsを使います。Vercelでは依存の配置をhoistedに固定しています。
 
-VPSでは新コードを `/opt/hibana` に配置した後、`bun install --frozen-lockfile`、`systemctl restart hibana` を実行します。`journalctl -u hibana` の `Hibana ready`、`sandbox:true` と `systemctl show hibana -p NRestarts` を確認します。秘密情報やデータディレクトリはリポジトリから上書きしません。
+VPSでは新コードを `/opt/hibana` に配置した後、`bun install --frozen-lockfile`、`systemctl restart hibana` を実行します。定時アクションの音声（#163）には ffmpeg が要るので、VPSに入れておきます（今のVPSは Arch Linux なので `pacman -S ffmpeg`）。素材は `/var/lib/hibana/scheduled-assets/<サーバーID>/` に置きます（[定時アクション](schedules.md)）。`journalctl -u hibana` の `Hibana ready`、`sandbox:true` と `systemctl show hibana -p NRestarts` を確認します。秘密情報やデータディレクトリはリポジトリから上書きしません。
 
 ## ロールバック
 
@@ -167,9 +167,11 @@ Ultra＋Jev の同時実行に加え、本番でも通常サブエージェン�
 実行中とは判定できません。追加の Exa 判定修正は、この失敗による停止をログで確認し、
 新しい作業によるチェックポイント更新がないことを確認してから反映しました。
 
-## botとAPIの設定同期（2026-10-08）
+## botとAPIの設定同期（2026-10-08、反映確認の追加は 2026-11-23）
 
 botは30秒ごとに `GET /internal/snapshot` を `If-None-Match` 付きで呼び、変更がなければ304を受け取ります（`apps/bot/src/sync.ts` の `SNAPSHOT_POLL_MS`）。ダッシュボードでの変更がbotに届くまで、最大で30秒かかります。
+
+botは200で受け取ったスナップショットをメモリ反映（`runtime.replace`）とディスク永続化（`runtime.persist`）し終えた直後に、`POST /internal/snapshot/ack` へ `{ version }` を報告します（[#185](https://github.com/hsincode/hibana/issues/185)）。APIは `meta` の `bot_applied_snapshot` へ単調増加で記録し（`snapshot_version` は上げない）、ダッシュボードは設定保存後に `GET /api/sync-status` を3秒間隔・最大60秒だけポーリングして反映完了を通知します。通常時の304ポーリングでは ack を送らず、ack 送信が一時失敗した場合だけ次の304応答時に未送信分を再送します。
 
 以前は `/internal/events`（SSE）へ常時接続していました。Vercelは応答が開いている間、関数のインスタンスのメモリに課金するため、Hobbyの上限を超えてAPIとWebが停止しました（[#27](https://github.com/hsincode/hibana/issues/27)）。APIの `/internal/events` は、SSEを使う版のbotへ切り戻せるように残しています。
 
@@ -226,27 +228,35 @@ cost report に載らない進行中の日（UTC）は、APIの `GET /api/analyt
 - 手元のテスト（`apps/api/src/analytics.test.ts`、`apps/web/tests/analytics.spec.ts`）だけです。usage report の応答は公式の API リファレンスの形に合わせた代用です
 - 未確認: 実際の usage report の応答、進行中の1分・1時間が返るか、推計と翌日の確定額との差、本番（Vercel）での動作。手元に Admin API キーがないため、実 API は呼んでいません
 
-### 予算が少ないときのモデル（2026-10-18、閾値の設定は 2026-10-23、設定の書き換えは 2026-10-27、請求月ごとに一度は 2026-10-28）
+### 予算が少ないときのモデル（2026-10-18、閾値の設定は 2026-10-23、設定の書き換えは 2026-10-27、請求月ごとに一度は 2026-10-28、Anthropic 以外のモデルは 2026-10-31）
 
-「今月の残り」から「今日の推計」を引いた額が閾値（既定 $10）を切ったとき、設定 API は、保存された設定のうち Anthropic API（provider `anthropic`）と Anthropic Workspace（provider `anthropic_workspace`）を、請求月（毎月 5 日〜翌月 4 日）ごとに一度だけ、フォールバックモデルに書き換えます（[#89](https://github.com/hsincode/hibana/issues/89)、書き換えは [#121](https://github.com/hsincode/hibana/issues/121)、請求月ごとに一度は [#128](https://github.com/hsincode/hibana/issues/128)）。既定は Anthropic / Claude Haiku 5.5、effort high です。書き換えた後は、送る直前の差し替えをしません。閾値を下回っている間でも、選び直したモデル・effort のとおりに動きます（#121 より前は、何を選んでもフォールバックで動きました）。
+「今月の残り」から「今日の推計」を引いた額が閾値（既定 $10）を切ったとき、設定 API は、保存された設定のうち Anthropic API（provider `anthropic`）と Anthropic Workspace（provider `anthropic_workspace`）を、請求月（毎月 5 日〜翌月 4 日）ごとに一度だけ、フォールバックモデルに書き換えます（[#89](https://github.com/hsincode/hibana/issues/89)、書き換えは [#121](https://github.com/hsincode/hibana/issues/121)、請求月ごとに一度は [#128](https://github.com/hsincode/hibana/issues/128)）。既定は Anthropic / Claude Haiku 5.5、effort high です。フォールバックには Anthropic 以外のモデルも選べます（[#146](https://github.com/hsincode/hibana/issues/146)）。書き換えた後は、送る直前の差し替えをしません。閾値を下回っている間でも、選び直したモデル・effort のとおりに動きます（#121 より前は、何を選んでもフォールバックで動きました）。
 
 - 判定は API の `GET /internal/budget` がします。上の cost report と usage report を、ページと同じ1分のキャッシュから読み、保存された閾値と比べます。どちらかが失敗したら、判定せずにエラーを返します
 - bot は設定のポーリング（30秒ごと）のついでに、2分に1回これを読みます（`apps/bot/src/sync.ts` の `BUDGET_POLL_MS`）。書き換えは、この読み取りに API が答えるときにします。bot が止まっていれば、書き換えは次に bot が読みに来るまで待ちます
 - 書き換えを済ませた請求月を、設定 DB の meta `budget_fallback_switched`（`"2026-10"` など）に持ちます。下回っている答えを返すときに、その請求月をまだ書き換えていなければ、`compareMeta` で請求月を書いてから書き換えます（同時に 2 つの答えを返しても、書き換えは 1 回）。下回っていない答えを返しても印は消しません。同じ請求月に残りが閾値を上回り、また下回っても（UTC の日付が変わった直後に cost report が前日の分を載せたとき、閾値を変えたときなど）、もう書き換えません。次の請求月に下回ったら、もう一度書き換えます。#122 の版が書いた `"true"` は、その版では下回っている間しか残らないので、最初の答えで（下回っているかどうかにかかわらず）その時の請求月に書き直し、書き換え済みとして扱います。API に Admin API キーがないとき、レポートが失敗したときは、印を変えず、書き換えません
 - 書き換えの途中で行の保存が失敗したら、ほかの行は続けて書き換え、失敗した行だけを印に残します（`{"month":"2026-10","guilds":[…],"users":[…]}`）。次に下回っている答えを返すとき、その行だけをやり直します。書き換えた行は、その請求月はもう書き換えないので、後から選び直したモデル・effort は残ります。設定を読めなかったとき（まだ 1 行も書いていない）は、印を戻し、次の読み取りで全体をやり直します
-- 書き換える設定（`packages/shared/src/budget.ts` の `budgetSwitchGuildPatch` / `budgetSwitchUserPatch`）: すべてのサーバーと個人設定のメインモデル（Auto を含む）、サブエージェントと Multi-Agent の役割の固定モデルのうち Anthropic API のプリセット（effort もフォールバックの effort に固定）、サーバーのテキスト生成モデル（#118）。Anthropic Workspace を選んでいる設定は、フォールバックと同じモデルの Workspace のプリセットにし、Ultra と Multi-Agent を off にします（Haiku 5.5 で Ultra が保存されていると、Managed Agents の dynamic workflow が始まるため）。そのプリセットが非公開なら、Anthropic API のフォールバックにします。すでにフォールバックと同じ設定は書き換えません（会話の履歴を消さないため）。ほかのプロバイダーは変えません
-- 書き換えないもの: サブエージェントのモデルが「auto」のとき、エージェントがその場で選ぶモデル。DM の既定（bot の環境変数）。個人設定で effort や Ultra だけを選び、モデルはサーバーに従う人の、その effort や Ultra
+- 書き換える設定（`packages/shared/src/budget.ts` の `budgetSwitchGuildPatch` / `budgetSwitchUserPatch`）: すべてのサーバーと個人設定のメインモデル（Auto を含む）、サブエージェントと Multi-Agent の役割の固定モデルのうち Anthropic API のプリセット（effort もフォールバックの effort に固定）、サーバーのテキスト生成モデル（#118。フォールバックが Anthropic API のときだけ。テキスト生成モデルは Anthropic API のプリセットに限るため、ほかのプロバイダーのときは書き換えません）。Anthropic Workspace を選んでいる設定は、Ultra と Multi-Agent を off にし（Haiku 5.5 で Ultra が保存されていると、Managed Agents の dynamic workflow が始まるため）、フォールバックが Anthropic API ならそれと同じモデルの Workspace のプリセットに、そのプリセットが非公開か、フォールバックがほかのプロバイダーなら、フォールバックそのものにします（Claude Max の Opus 5.5 を選んでも、Workspace の Opus 5.5 にはしません）。Anthropic API の設定をほかのプロバイダーのフォールバックに書き換えるとき、サブエージェント・Ultra・Multi-Agent のスイッチは変えません。`anthropic` のターンでは効かなかった保存済みのスイッチが、書き換えた後は効きます（Ultracode なら effort は xhigh になります）。すでにフォールバックと同じ設定は書き換えません（会話の履歴を消さないため）。ほかのプロバイダーは変えません
+- 書き換えないもの: サブエージェントのモデルが「auto」のとき、エージェントがその場で選ぶモデル。DM の既定（bot の環境変数）。個人設定で effort や Ultra だけを選び、モデルはサーバーに従う人の、その effort や Ultra。ほかのプロバイダーのフォールバックのときの、テキスト生成モデル
 - 予算が戻っても（翌月、閾値の変更）、設定は元に戻しません。書き換えの後に選び直した設定は、その請求月のうちは書き換えません。書き換えの最中に設定を保存すると、どちらかの保存が負けることがあります
-- メインのモデルが変わったサーバーは、変わった設定を受け取ったときに会話の履歴を消します（ほかのモデルの変更と同じ）。下回っている間に、チャンネルで最初にフォールバック（またはそのモデルの Workspace）で動いたターンでは、Discord に「今月の利用料の残りが $10 を切ったため、Anthropic のモデルを **…** に切り替えました。設定から変更できます」と一行出します。金額は `/internal/budget` が返した閾値です（それを返さない古い API なら $10）。bot の判定は状態ファイル（`runtime_state.json` の `budget`）に保つので、再起動しても最後の判定のまま知らせます
+- メインのモデルが変わったサーバーは、変わった設定を受け取ったときに会話の履歴を消します（ほかのモデルの変更と同じ）。下回っている間に、フォールバック（Anthropic API のフォールバックなら、そのモデルの Workspace も）で動いたターンでは、Discord に「今月の利用料の残りが $10 を切ったため、Anthropic のモデルを **…** に切り替えました。設定から変更できます」と一行出します。出すのは請求月ごとに、サーバーごと（DM は人ごと）に最初の 1 回だけで、同じサーバーのほかのチャンネルには出しません。書き換えは請求月に一度なので（#128）、同じ請求月のうちは、残りが閾値を上回ってまた下回っても、再起動しても出し直しません。次の請求月に下回ったら、また 1 回出します。請求月は `/internal/budget` が返した `month` で、それを返さない古い API なら答えを受け取った日の請求月です。金額は `/internal/budget` が返した閾値です（それを返さない古い API なら $10）。bot の判定と、通知を出したサーバーは状態ファイル（`runtime_state.json` の `budget`・`budget_notice`）に保つので、再起動しても最後の判定のまま知らせ、出したサーバーには出し直しません。bot はどの設定を書き換えたかを知らず、選択がフォールバックと同じかどうかで決めるので、書き換える前からそのモデル・effort を選んでいたサーバーにも一度出ます（ほかのプロバイダーのフォールバックでは、起きやすくなります）
 - フォールバックモデルと閾値は、ダッシュボードの「利用料」の「予算が少ないときのモデル」で決めます。変えられるのは Administrator（`WEB_ADMIN_IDS`）だけです（`canManageBudget`、[#95](https://github.com/hsincode/hibana/issues/95)。#89 では Moderator もモデルを変えられました）。ほかの人は、いまの値を見るだけです
-- 選べるモデルは Anthropic API の公開中のプリセット（Auto を除く）と、effort low〜max です。保存したプリセットが後から非公開になったら、既定に書き換えます。下回った後にモデルを変えても、書き換え済みの設定は変わりません（次の請求月に下回ったときに効きます）
+- 選べるモデルは、Auto と Anthropic Workspace を除く公開中のプリセット（#146。#89〜#128 では Anthropic API だけ）と、effort low〜max です。Premium 限定のプリセットを選んでも、書き換えたサーバーのメンバーは全員そのプリセットで動きます（#208）。個人設定を書き換えた Premium 以外のユーザーは、bot の既定モデルで動きます。そのプロバイダーの認証情報が bot にないと、書き換えた設定のターンは失敗します。保存したプリセットが後から非公開になったら、既定に書き換えます。下回った後にモデルを変えても、書き換え済みの設定は変わりません（次の請求月に下回ったときに効きます）
 - 閾値は $0〜$200（`MONTHLY_BUDGET_USD`）の 1 セント単位です。$0 なら、予算を超えるまで切り替えません。設定 DB の meta `budget_fallback_threshold` に保存し、API の判定にだけ使います（bot へのスナップショットには入れません）。保存がないとき、月の予算を下げて範囲の外になったときは、既定の $10（`packages/shared/src/budget.ts` の `DEFAULT_BUDGET_FALLBACK_THRESHOLD_USD`）で判定します。保存した閾値は、bot が次に `/internal/budget` を読んだとき（最大2分後）に効きます
 - UTC の日付が変わった直後、前日の分が cost report に載るまでの間は、前日の分がどちらの数字にも入りません。その間は残りを多めに見ます
 
-検証の範囲（2026-10-18、閾値は 2026-10-23、設定の書き換えは 2026-10-27、請求月ごとに一度は 2026-10-28）:
+検証の範囲（2026-10-18、閾値は 2026-10-23、設定の書き換えは 2026-10-27、請求月ごとに一度は 2026-10-28、Anthropic 以外のモデルは 2026-10-31）:
 
 - 手元のテスト（`apps/api/src/budget.test.ts`、`apps/bot/src/__tests__/budget-fallback.test.ts`、`apps/bot/src/__tests__/sync.test.ts`、`packages/shared/src/__tests__/budget.test.ts`、`apps/web/tests/analytics.spec.ts`）だけです。Anthropic の応答は代用です。設定の書き換えは、メモリの DB（`MemoryStore`）でだけ確かめています
-- 未確認: 実際の Admin API での判定、本番（Vercel・VPS）での切り替え、フォールバックで動いたターンの実際の応答、本番の DB（Supabase）に閾値を保存して読み直すこと、本番の DB での `compareMeta` による 1 回だけの書き換え、本番の印 `"true"` を請求月に書き直すこと、実際の cost report が前日の分を載せるまでの時間
+- 未確認: 実際の Admin API での判定、本番（Vercel・VPS）での切り替え、フォールバックで動いたターンの実際の応答（Anthropic 以外のフォールバックを含む）、本番の DB（Supabase）に閾値を保存して読み直すこと、本番の DB での `compareMeta` による 1 回だけの書き換え、本番の印 `"true"` を請求月に書き直すこと、実際の cost report が前日の分を載せるまでの時間
+
+## 外部 MCP の合鍵
+
+ダッシュボードで登録する外部 MCP サーバー（[mcp.md](mcp.md)）の合鍵は、設定 API が暗号化して DB に保存します。暗号化の鍵は、APIのVercelプロジェクト（`hibana-api`）にある `WEB_SESSION_SECRET` から導くので、追加の設定は要りません。
+
+- `WEB_SESSION_SECRET` を入れ替えるか失うと、保存済みの合鍵は復号できなくなり、画面に「合鍵を読み出せません」と出ます。登録ごとに入れ直します
+- DBのバックアップだけでは合鍵を復元できません
+- botは合鍵を使うたびにAPIから取ります。APIが止まっている間、合鍵つきのサーバーは使えません
 
 ## 会話履歴と Auto Routing の経路の保存（2026-10-10）
 
@@ -256,7 +266,7 @@ bot は、会話履歴と Auto Routing の経路を `/var/lib/hibana/conversatio
 - 保存した会話が消えるのは、`/clear`、チャンネルやスレッドの削除、モデルの変更、guild の設定変更、スレッドの期限切れです。通常のチャンネルに期限はありません
 - 会話の本文（ツールの結果を含む）がこのファイルに残ります。モードは 0600 です。バックアップは取っていません
 - すべて消すには、bot を止めて `conversations.db`・`conversations.db-wal`・`conversations.db-shm` を削除します。保存をやめるには、`/etc/hibana/bot.env` に `CONVERSATION_DB_PATH=`（空）を書いて再起動します
-- 中身は `sqlite3 /var/lib/hibana/conversations.db` で見られます（表は `history_channels`・`history_turns`・`routes`。Anthropic Workspace を入れた版からは `workspace_sessions`・`workspace_disposals` も。この 2 つの表に後から足した列 `lease_settled`・`allowed_cents` は、列の無いファイルを開いたときに bot が `ALTER TABLE … ADD COLUMN` で足します）
+- 中身は `sqlite3 /var/lib/hibana/conversations.db` で見られます（表は `history_channels`・`history_turns`・`routes`。Anthropic Workspace を入れた版からは `workspace_sessions`・`workspace_disposals` も。この 2 つの表に後から足した列 `lease_settled`・`allowed_cents` と、`history_channels` に後から足した列 `opening`（会話の冒頭の設定。[#177](https://github.com/hsincode/hibana/issues/177)、`docs/prompt-cache.md`）は、列の無いファイルを開いたときに bot が `ALTER TABLE … ADD COLUMN` で足します）
 - bot を前の版に切り戻している間、前の版はこのファイルを使いません。その間の会話は保存されず、新しい版に戻ると、切り戻す前の履歴の続きになります
 
 検証は手元のテスト（`apps/bot/src/__tests__/conversation-store.test.ts`、`sync.test.ts`）までです。本番での動作、実際の会話でのファイルの大きさ、キャッシュのヒット率の変化は、配信後に確かめる必要があります。
@@ -271,10 +281,10 @@ bot は、会話履歴と Auto Routing の経路を `/var/lib/hibana/conversatio
 
 1. （勧め）Anthropic Console に、Workspace 専用の workspace を作り、その spend limit を設定します。bot が壊れても効く歯止めになります。Files API のファイルは同じ workspace のどの鍵からも読めるので、`ANTHROPIC_API_KEY` と同じ workspace に置くと、ファイルが分かれません（[spend limit](https://platform.claude.com/docs/en/api/rate-limits)、[Files API](https://platform.claude.com/docs/en/build-with-claude/files)。workspace の spend limit がセッションの稼働時間の料金にも効くかは未確認です）
 2. その workspace の API キーを、`/etc/hibana/bot.env` に `ANTHROPIC_WORKSPACE_API_KEY=` として置き、`systemctl restart hibana` します。`ANTHROPIC_API_KEY` は代わりになりません
-3. 対応した版の bot が動いていることを確かめてから、Web の `/models` で 3 つのプリセット（Anthropic Workspace / Claude Haiku 5.5・Sonnet 5.5・Opus 5.5）を公開します
+3. 対応した版の bot が動いていることを確かめてから、Web の `/models` で 5 つのプリセット（Anthropic Workspace / Claude Haiku 5.5・Sonnet 5.5・Sonnet 5.6・Opus 5.5・Opus 5.6）を公開します
 
 - エージェント 2 つと environment 1 つは、最初のターンで作り、ID を `/var/lib/hibana/anthropic_workspace_resources.json` に保存します。起動時には作りません
-- 設定 API を使わない bot（`WEB_API_URL` なし）には、手順 3 の公開の手段がありません。その構成では、3 つのプリセットは常に非公開・Premium 以上として扱われ、`runtime_state.json` を手で書き換えて公開しても、起動のたびに非公開へ戻ります（Web の構成で公開済みだった bot を、`WEB_API_URL` なしに切り替えた場合も同じです）。Workspace を使えるのは、`PROVIDER=anthropic_workspace` を bot の既定にしたときだけです。本番の構成（`WEB_API_URL` あり）は変わりません
+- 設定 API を使わない bot（`WEB_API_URL` なし）には、手順 3 の公開の手段がありません。その構成では、Workspace のプリセットは常に非公開・Premium 以上として扱われ、`runtime_state.json` を手で書き換えて公開しても、起動のたびに非公開へ戻ります（Web の構成で公開済みだった bot を、`WEB_API_URL` なしに切り替えた場合も同じです）。Workspace を使えるのは、`PROVIDER=anthropic_workspace` を bot の既定にしたときだけです。本番の構成（`WEB_API_URL` あり）は変わりません
 - 公開する前でも、`/usage` と `/switch` の `ultra` の説明文には「Workspace」の語が出ます（スラッシュコマンドの説明は全員に見えます）
 
 ### 環境変数

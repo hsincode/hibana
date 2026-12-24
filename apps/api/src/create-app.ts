@@ -17,6 +17,8 @@ import {
 } from "./catalog";
 import {
   canAssignRole,
+  canEditUserSettings,
+  canManageAppSettings,
   canManageBudget,
   canManageUsers,
   canModerate,
@@ -38,13 +40,36 @@ import {
 } from "./audit";
 import {
   authorizeUrl,
+  canManageGuild,
   exchangeCode,
   fetchBotGuilds,
+  fetchGuildChannels,
   fetchMe,
   fetchUserGuilds,
   intersectGuilds,
+  type DiscordChannel,
+  type DiscordGuild,
 } from "./discord";
+import {
+  scheduleAssetsReportSchema,
+  schedulesSchema,
+  type ScheduleAsset,
+} from "@hibana/shared/schedules";
+import {
+  WORKSPACE_EXPORT_COOLDOWN_MS,
+  WORKSPACE_EXPORT_MAX_ARCHIVE_BYTES,
+  WORKSPACE_EXPORT_MAX_RAW_BYTES,
+  WORKSPACE_EXPORT_TTL_MS,
+  redactExportForViewer,
+  workspaceExportAckSchema,
+  workspaceExportRequestSchema,
+} from "@hibana/shared/exports";
+import {
+  mcpServerCreateSchema,
+  mcpServerPatchSchema,
+} from "@hibana/shared/mcp";
 import { cookieCrossOrigin, type WebEnv } from "./env";
+import { McpServerError, McpServers } from "./mcp-servers";
 import { randomUrlSafe, s256Challenge } from "./pkce";
 import {
   parseSnapshotEtag,
@@ -57,14 +82,19 @@ import {
 import {
   applyPatch,
   applyUserOverridePatch,
+  appSettingsPatchSchema,
   emptyGuild,
   normalizeGuild,
   guildPatchSchema,
   patchPresetIds,
+  subagentMode,
   userOverridePatchSchema,
 } from "./settings";
 import {
+  appDefaults,
   isArtifactAction,
+  loadAppSettings,
+  patchAppSettings,
   type ArtifactAction,
   type ArtifactRow,
   type Store,
@@ -118,10 +148,12 @@ async function loadSnapshot(
   hub: SnapshotHub,
   knownVersion: number,
   adminIds: string[],
+  mcpServers: McpServers,
   chatgpt?: ChatgptAccounts,
 ): Promise<CachedSnapshot> {
   const cached = hub.get();
   if (cached && cached.version === knownVersion) return cached;
+  const app_settings = await loadAppSettings(store);
   const guilds = await store.allGuilds();
   const user_contexts = await store.allUserContexts();
   const user_overrides = await store.allUserOverrides();
@@ -154,6 +186,11 @@ async function loadSnapshot(
   const skill_commands = (await store.listSkillCommands()).filter(
     (c) => c.result === null,
   );
+  const workspace_export_commands = (await store.listWorkspaceExportCommands())
+    .filter((c) => c.result === null)
+    .sort((a, b) => a.id - b.id);
+  const schedules = await store.allSchedules();
+  const mcp_servers = await mcpServers.snapshot();
   const versionAfter = await store.version();
   const body: CachedSnapshot = {
     version: versionAfter,
@@ -165,8 +202,12 @@ async function loadSnapshot(
     unpublished_presets,
     premium_presets,
     budget_fallback,
+    app_settings,
     artifact_commands,
     skill_commands,
+    workspace_export_commands,
+    schedules,
+    mcp_servers,
     chatgpt_available: (await chatgpt?.available()) ?? false,
   };
   // Skip caching a torn read: a write between the loads and versionAfter
@@ -182,14 +223,95 @@ export type AppHooks = {
   /** Clock for the cost report: which UTC day is "today", and its cache age. */
   now?: () => number;
   guildAccess?: (accessToken: string, guildId: string) => Promise<boolean>;
-  listGuilds?: (
-    accessToken: string,
-  ) => Promise<{ id: string; name: string; icon: string | null }[]>;
+  /** With guildAccess: whether the user may also change the server's settings (#166). */
+  guildManage?: (accessToken: string, guildId: string) => Promise<boolean>;
+  /** The user's servers that the bot is in, with `owner` and `permissions` when known. */
+  listGuilds?: (accessToken: string) => Promise<DiscordGuild[]>;
   /** Every guild the **bot** is in — what admins/mods see instead of the intersection. */
   listBotGuilds?: () => Promise<
     { id: string; name: string; icon: string | null }[]
   >;
+  /** A server's text channels, in place of Discord's REST API. */
+  listChannels?: (guildId: string) => Promise<DiscordChannel[]>;
 };
+
+/** What the bot last reported of the asset files on its host. */
+type StoredScheduleAssets = {
+  at: number;
+  guilds: Record<string, ScheduleAsset[]>;
+};
+
+function parseScheduleAssets(raw: string | null): StoredScheduleAssets | null {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as Partial<StoredScheduleAssets>;
+    const parsed = scheduleAssetsReportSchema.safeParse({
+      guilds: value.guilds,
+    });
+    if (!parsed.success || typeof value.at !== "number") return null;
+    return { at: value.at, guilds: parsed.data.guilds };
+  } catch {
+    return null;
+  }
+}
+
+const BOT_APPLIED_SNAPSHOT_META = "bot_applied_snapshot";
+
+/** Last snapshot version the running bot reported applying (#185). */
+type BotAppliedSnapshot = { version: number; at: number };
+
+function parseBotAppliedSnapshot(
+  raw: string | null,
+): BotAppliedSnapshot | null {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as Partial<BotAppliedSnapshot>;
+    if (
+      typeof value.version !== "number" ||
+      !Number.isSafeInteger(value.version) ||
+      value.version < 0 ||
+      typeof value.at !== "number" ||
+      !Number.isFinite(value.at) ||
+      value.at < 0
+    )
+      return null;
+    return { version: value.version, at: value.at };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Records the snapshot version the bot applied without ever stepping backwards
+ * across concurrent Vercel instances, and without bumping `snapshot_version`.
+ */
+async function recordBotAppliedSnapshot(
+  store: Store,
+  version: number,
+  at: number,
+): Promise<BotAppliedSnapshot> {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const raw = await store.getMeta(BOT_APPLIED_SNAPSHOT_META);
+    const current = parseBotAppliedSnapshot(raw);
+    if (current && version < current.version) return current;
+    const next: BotAppliedSnapshot = { version, at };
+    if (
+      await store.compareMeta(
+        BOT_APPLIED_SNAPSHOT_META,
+        raw,
+        JSON.stringify(next),
+      )
+    )
+      return next;
+  }
+  const latest = parseBotAppliedSnapshot(
+    await store.getMeta(BOT_APPLIED_SNAPSHOT_META),
+  );
+  if (latest && latest.version >= version) return latest;
+  const fallback: BotAppliedSnapshot = { version, at };
+  await store.setMeta(BOT_APPLIED_SNAPSHOT_META, JSON.stringify(fallback));
+  return fallback;
+}
 
 export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
   const chatgpt = new ChatgptAccounts(
@@ -197,6 +319,7 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
     env.sessionSecret,
     hooks.chatgptFetch,
   );
+  const mcpServers = new McpServers(store, env.sessionSecret);
   const now = hooks.now ?? Date.now;
   const costReport = new CostReport(
     env.anthropicAdminKey,
@@ -257,6 +380,80 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
     hub.notify(await store.version());
   };
 
+  const refuseMcpChange = async (
+    cookie: unknown,
+    set: { status?: number | string; headers: Record<string, unknown> },
+  ) => {
+    set.headers["cache-control"] = "no-store";
+    const s = await requireSession(cookieSid(cookie as never));
+    if (s && canManageAppSettings(s.role)) return null;
+    set.status = s ? 403 : 401;
+    return { error: s ? "forbidden" : "unauthorized" };
+  };
+  const mcpSaved = async () => {
+    await publish();
+    return {
+      servers: await mcpServers.views(),
+      snapshot_version: await store.version(),
+    };
+  };
+
+  /**
+   * One PATCH of a personal row: by its owner (`/api/me/settings`) or by an
+   * Administrator / Moderator above them (`/api/users/:id/settings`, #175).
+   * `role` is the row owner's either way. The bot drops a Premium preset from
+   * the row of a user without the plan, whoever stored it, so the actor's
+   * role must not let one in.
+   */
+  const patchUserOverride = async (id: string, role: Role, body: unknown) => {
+    const parsed = userOverridePatchSchema.safeParse(body);
+    if (!parsed.success) {
+      return {
+        status: 400,
+        error: parsed.error.issues.map((i) => i.message).join("; "),
+      } as const;
+    }
+    const gated = refuseRestrictedPatch(
+      role,
+      parsed.data,
+      await loadPremium(store),
+    );
+    if (gated) return { status: 403, error: gated } as const;
+    const hidden = refuseUnpublishedPatch(
+      await loadUnpublished(store),
+      parsed.data,
+    );
+    if (hidden) return { status: 403, error: hidden } as const;
+    const next = applyUserOverridePatch(
+      await store.getUserOverride(id),
+      parsed.data,
+      store.defaults,
+    );
+    await store.putUserOverride(id, next);
+    await publish();
+    return { status: 200, settings: next } as const;
+  };
+
+  /**
+   * The user whose personal settings this session may open (#175). Reading
+   * follows the rule for changing: the row holds the user's context text.
+   * Only users in `users` (people who have signed in to the dashboard) can be
+   * opened, so an ID that was never seen does not get a row made for it.
+   */
+  const settingsTarget = async (actor: Role, id: string) => {
+    if (!canManageUsers(actor))
+      return { status: 403, error: "forbidden" } as const;
+    const user = await store.getUser(id);
+    if (!user) return { status: 404, error: "user not found" } as const;
+    const role = effectiveRole(user.discord_id, user.role);
+    if (!canEditUserSettings(actor, role))
+      return {
+        status: 403,
+        error: "cannot open this user's settings",
+      } as const;
+    return { status: 200, user, role } as const;
+  };
+
   // Pruning on every ingest would add a DELETE to each bot flush; once an hour
   // is enough for a 30-day window and keeps the hot path a single INSERT batch.
   let lastPrune = 0;
@@ -286,8 +483,19 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
         set.status = 403;
         return { error: "forbidden origin" };
       })
-      .onError(({ error, set }) => {
-        if (error instanceof ChatgptError || error instanceof CostReportError) {
+      .onError(({ code, error, set }) => {
+        // No route matched. Elysia reports it here as NOT_FOUND; without this
+        // branch it fell through to 500, so scans for files such as /.env
+        // looked like server errors and set off the 5xx alert.
+        if (code === "NOT_FOUND") {
+          set.status = 404;
+          return { error: "not found" };
+        }
+        if (
+          error instanceof ChatgptError ||
+          error instanceof CostReportError ||
+          error instanceof McpServerError
+        ) {
           set.status = error.status;
           return { error: error.message };
         }
@@ -436,6 +644,7 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
           can_view_all_guilds: canViewAllGuilds(s.role),
           can_view_analytics: canViewAnalytics(s.role),
           can_view_usage: canViewUsage(s.role),
+          can_manage_app_settings: canManageAppSettings(s.role),
         };
       })
       .get("/api/me/settings", async ({ cookie, set }) => {
@@ -455,38 +664,17 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
           set.status = 401;
           return { error: "unauthorized" };
         }
-        const parsed = userOverridePatchSchema.safeParse(body);
-        if (!parsed.success) {
-          set.status = 400;
-          return {
-            error: parsed.error.issues.map((i) => i.message).join("; "),
-          };
+        const done = await patchUserOverride(s.discord_id, s.role, body);
+        if (done.status !== 200) {
+          set.status = done.status;
+          return { error: done.error };
         }
-        const gated = refuseRestrictedPatch(
-          s.role,
-          parsed.data,
-          await loadPremium(store),
-        );
-        if (gated) {
-          set.status = 403;
-          return { error: gated };
-        }
-        const hidden = refuseUnpublishedPatch(
-          await loadUnpublished(store),
-          parsed.data,
-        );
-        if (hidden) {
-          set.status = 403;
-          return { error: hidden };
-        }
-        const next = applyUserOverridePatch(
-          await store.getUserOverride(s.discord_id),
-          parsed.data,
-          store.defaults,
-        );
-        await store.putUserOverride(s.discord_id, next);
-        await publish();
-        return { settings: next, version: await store.version() };
+        const version = await store.version();
+        return {
+          settings: done.settings,
+          version,
+          snapshot_version: version,
+        };
       })
       .get("/api/catalog", async ({ cookie }) => {
         const raw = await store.getMeta("available_presets");
@@ -594,13 +782,15 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
           // If-None-Match / SSE cannot 304 a stale picker list.
           await store.bumpVersion();
           await publish();
+          const version = await store.version();
           return {
             id: params.id,
             published: isPublished(params.id, overrides),
             min_role: effectiveMinRole(params.id, premium),
             unpublished_presets: unpublishedPresetIds(overrides),
             premium_presets: premiumPresetIds(premium),
-            version: await store.version(),
+            version,
+            snapshot_version: version,
           };
         },
       )
@@ -623,6 +813,11 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
             ...u,
             role: effectiveRole(u.discord_id, u.role),
             blocked: blocked.has(u.discord_id),
+            // Whether this session may open the row's personal settings (#175).
+            can_edit_settings: canEditUserSettings(
+              s.role,
+              effectiveRole(u.discord_id, u.role),
+            ),
           })),
           assignable: rolesAssignableBy(s.role),
         };
@@ -662,8 +857,69 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
         }
         await store.setUserRole(params.id, next);
         await publish();
-        return { ok: true, discord_id: params.id, role: next };
+        const version = await store.version();
+        return {
+          ok: true,
+          discord_id: params.id,
+          role: next,
+          version,
+          snapshot_version: version,
+        };
       })
+      // Another user's personal settings (#175): the rows `/api/me/settings`
+      // reads and writes, opened by an Administrator or Moderator for a user
+      // of a weaker role. The PATCH body is the one `/api/me/settings` takes.
+      .get("/api/users/:id/settings", async ({ cookie, set, params }) => {
+        const s = await requireSession(cookieSid(cookie as never));
+        if (!s) {
+          set.status = 401;
+          return { error: "unauthorized" };
+        }
+        const target = await settingsTarget(s.role, params.id);
+        if (target.status !== 200) {
+          set.status = target.status;
+          return { error: target.error };
+        }
+        return {
+          user: {
+            discord_id: target.user.discord_id,
+            username: target.user.username,
+            role: target.role,
+          },
+          settings: await store.getUserOverride(target.user.discord_id),
+          version: await store.version(),
+        };
+      })
+      .patch(
+        "/api/users/:id/settings",
+        async ({ cookie, set, params, body }) => {
+          const s = await requireSession(cookieSid(cookie as never));
+          if (!s) {
+            set.status = 401;
+            return { error: "unauthorized" };
+          }
+          const target = await settingsTarget(s.role, params.id);
+          if (target.status !== 200) {
+            set.status = target.status;
+            return { error: target.error };
+          }
+          const done = await patchUserOverride(
+            target.user.discord_id,
+            target.role,
+            body,
+          );
+          if (done.status !== 200) {
+            set.status = done.status;
+            return { error: done.error };
+          }
+          const version = await store.version();
+          return {
+            settings: done.settings,
+            version,
+            snapshot_version: version,
+          };
+        },
+      )
       .get("/api/guilds", async ({ cookie, set }) => {
         const s = await requireSession(cookieSid(cookie as never));
         if (!s) {
@@ -681,6 +937,12 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
         // extra rows read as moderation scope, not as "you joined 200 servers".
         const all = canViewAllGuilds(s.role) ? await botGuilds() : mine;
         const mineIds = new Set(mine.map((g) => g.id));
+        // Which of them the user may change (#166): every one for staff, else
+        // their Discord permissions there. The all-artifacts page reads it.
+        const manageIds = new Set(
+          mine.filter((g) => canManageGuild(g)).map((g) => g.id),
+        );
+        const staff = canViewAllGuilds(s.role);
         const guilds = await Promise.all(
           all.map(async (g) => {
             const row = await store.getGuild(g.id);
@@ -692,8 +954,17 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
               // The model alone no longer names the provider: Anthropic
               // Workspace offers the models `anthropic` has (#76).
               provider: row.selection?.provider ?? null,
+              // What the server list's tiles read beside the model (#204): the
+              // saved effort, the one mode the three switches come to and
+              // whether Jev decides. The dashboard derives the working values
+              // from them as the server's own page does, without a request
+              // per server.
+              effort: row.effort ?? row.selection?.effort ?? null,
+              subagent_mode: subagentMode(row),
+              jev_enabled: row.jev_enabled,
               bot_disabled: row.bot_disabled,
               member: mineIds.has(g.id),
+              can_manage: staff || manageIds.has(g.id),
             };
           }),
         );
@@ -705,11 +976,20 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
           set.status = 401;
           return { error: "unauthorized" };
         }
-        if (!(await guildOk(env, hooks, s.access_token, params.id, s.role))) {
+        const access = await guildAccess(
+          env,
+          hooks,
+          s.access_token,
+          params.id,
+          s.role,
+        );
+        if (!access.open) {
           set.status = 404;
           return { error: "guild not found" };
         }
         return {
+          // Members may look; only those who manage the server may change it (#166).
+          can_edit: access.manage,
           settings: await store.getGuild(params.id),
           version: await store.version(),
         };
@@ -722,9 +1002,20 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
             set.status = 401;
             return { error: "unauthorized" };
           }
-          if (!(await guildOk(env, hooks, s.access_token, params.id, s.role))) {
+          const access = await guildAccess(
+            env,
+            hooks,
+            s.access_token,
+            params.id,
+            s.role,
+          );
+          if (!access.open) {
             set.status = 404;
             return { error: "guild not found" };
+          }
+          if (!access.manage) {
+            set.status = 403;
+            return { error: MANAGE_REQUIRED };
           }
           const parsed = guildPatchSchema.safeParse(body);
           if (!parsed.success) {
@@ -732,6 +1023,11 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
             return {
               error: parsed.error.issues.map((i) => i.message).join("; "),
             };
+          }
+          const killSwitch = refuseKillSwitchPatch(s.role, parsed.data);
+          if (killSwitch) {
+            set.status = 403;
+            return { error: killSwitch };
           }
           const gated = refuseRestrictedPatch(
             s.role,
@@ -757,9 +1053,108 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
           );
           await store.putGuild(params.id, next);
           await publish();
-          return { settings: next, version: await store.version() };
+          const version = await store.version();
+          return {
+            settings: next,
+            version,
+            snapshot_version: version,
+          };
         },
       )
+      .get("/api/guilds/:id/schedules", async ({ cookie, set, params }) => {
+        const s = await requireSession(cookieSid(cookie as never));
+        if (!s) {
+          set.status = 401;
+          return { error: "unauthorized" };
+        }
+        const access = await guildAccess(
+          env,
+          hooks,
+          s.access_token,
+          params.id,
+          s.role,
+        );
+        if (!access.open) {
+          set.status = 404;
+          return { error: "guild not found" };
+        }
+        const assets = parseScheduleAssets(
+          await store.getMeta("schedule_assets"),
+        );
+        return {
+          schedules: await store.getSchedules(params.id),
+          assets: assets?.guilds[params.id] ?? [],
+          assets_reported_at: assets?.at ?? null,
+          can_edit: access.manage,
+        };
+      })
+      .put(
+        "/api/guilds/:id/schedules",
+        async ({ cookie, set, params, body }) => {
+          const s = await requireSession(cookieSid(cookie as never));
+          if (!s) {
+            set.status = 401;
+            return { error: "unauthorized" };
+          }
+          const access = await guildAccess(
+            env,
+            hooks,
+            s.access_token,
+            params.id,
+            s.role,
+          );
+          if (!access.open) {
+            set.status = 404;
+            return { error: "guild not found" };
+          }
+          // Like every server setting, only those who manage the server
+          // (#163, #166).
+          if (!access.manage) {
+            set.status = 403;
+            return { error: MANAGE_REQUIRED };
+          }
+          const parsed = schedulesSchema.safeParse(
+            body && typeof body === "object"
+              ? (body as { schedules?: unknown }).schedules
+              : undefined,
+          );
+          if (!parsed.success) {
+            set.status = 400;
+            return {
+              error: parsed.error.issues
+                .map((i) => `${i.path.join(".")}: ${i.message}`)
+                .join("; "),
+            };
+          }
+          await store.putSchedules(params.id, parsed.data);
+          await publish();
+          const version = await store.version();
+          return {
+            schedules: await store.getSchedules(params.id),
+            version,
+            snapshot_version: version,
+          };
+        },
+      )
+      .put("/internal/schedule-assets", async ({ request, set, body }) => {
+        if (
+          !requireInternal(request.headers.get("authorization") ?? undefined)
+        ) {
+          set.status = 401;
+          return { error: "unauthorized" };
+        }
+        const parsed = scheduleAssetsReportSchema.safeParse(body);
+        if (!parsed.success) {
+          set.status = 400;
+          return { error: "invalid asset report" };
+        }
+        // Read by the dashboard only, so the snapshot is not bumped.
+        await store.setMeta(
+          "schedule_assets",
+          JSON.stringify({ at: now(), guilds: parsed.data.guilds }),
+        );
+        return { ok: true };
+      })
       .get("/internal/snapshot", async ({ request, set }) => {
         if (
           !requireInternal(request.headers.get("authorization") ?? undefined)
@@ -780,6 +1175,7 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
           hub,
           version,
           env.adminIds,
+          mcpServers,
           chatgpt,
         );
         return new Response(JSON.stringify(body), {
@@ -789,6 +1185,52 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
             ETag: snapshotEtag(body.version),
           },
         });
+      })
+      // Bot reports the snapshot version it finished applying and persisting (#185).
+      .post("/internal/snapshot/ack", async ({ request, set, body }) => {
+        if (
+          !requireInternal(request.headers.get("authorization") ?? undefined)
+        ) {
+          set.status = 401;
+          return { error: "unauthorized" };
+        }
+        const version =
+          body && typeof body === "object"
+            ? (body as { version?: unknown }).version
+            : undefined;
+        if (
+          typeof version !== "number" ||
+          !Number.isSafeInteger(version) ||
+          version < 0
+        ) {
+          set.status = 400;
+          return { error: "invalid version" };
+        }
+        const applied = await recordBotAppliedSnapshot(store, version, now());
+        return {
+          ok: true,
+          applied_version: applied.version,
+          applied_at: applied.at,
+        };
+      })
+      // Dashboard short-polls this after saving to detect when the bot applied the change (#185).
+      .get("/api/sync-status", async ({ cookie, set }) => {
+        set.headers["cache-control"] = "no-store";
+        const s = await requireSession(cookieSid(cookie as never));
+        if (!s) {
+          set.status = 401;
+          return { error: "unauthorized" };
+        }
+        const [snapshot_version, rawApplied] = await Promise.all([
+          store.version(),
+          store.getMeta(BOT_APPLIED_SNAPSHOT_META),
+        ]);
+        const applied = parseBotAppliedSnapshot(rawApplied);
+        return {
+          snapshot_version,
+          applied_version: applied?.version ?? null,
+          applied_at: applied?.at ?? null,
+        };
       })
       .get("/internal/events", ({ request, set }) => {
         if (
@@ -939,7 +1381,10 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
         );
         await store.putGuild(params.id, next);
         await publish();
-        return { settings: next, version: await store.version() };
+        return {
+          settings: next,
+          version: await store.version(),
+        };
       })
       .patch(
         "/internal/users/:id/settings",
@@ -971,6 +1416,145 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
           await store.putUserOverride(params.id, next);
           await publish();
           return { settings: next, version: await store.version() };
+        },
+      )
+      // The app settings (#161): one value for every server and DM. Everyone
+      // signed in may read them; Moderators and Administrators change them.
+      .get("/api/app-settings", async ({ cookie, set }) => {
+        set.headers["cache-control"] = "no-store";
+        const s = await requireSession(cookieSid(cookie as never));
+        if (!s) {
+          set.status = 401;
+          return { error: "unauthorized" };
+        }
+        return {
+          settings: await loadAppSettings(store),
+          // What a field returns to when it is reset (null in a PATCH).
+          defaults: appDefaults(store),
+          can_edit: canManageAppSettings(s.role),
+        };
+      })
+      .patch("/api/app-settings", async ({ cookie, set, body }) => {
+        const s = await requireSession(cookieSid(cookie as never));
+        if (!s) {
+          set.status = 401;
+          return { error: "unauthorized" };
+        }
+        if (!canManageAppSettings(s.role)) {
+          set.status = 403;
+          return { error: "forbidden" };
+        }
+        const parsed = appSettingsPatchSchema.safeParse(body);
+        if (!parsed.success) {
+          set.status = 400;
+          return {
+            error: parsed.error.issues.map((i) => i.message).join("; "),
+          };
+        }
+        const next = await patchAppSettings(store, parsed.data);
+        if (!next) {
+          set.status = 409;
+          return { error: "the app settings changed meanwhile; try again" };
+        }
+        await publish();
+        const version = await store.version();
+        return { settings: next, version, snapshot_version: version };
+      })
+      // The bot's Discord commands of the same settings. The bot checks that
+      // the member is a Moderator or an Administrator first, as it checks a
+      // preset's plan before a server PATCH.
+      .patch("/internal/app-settings", async ({ request, set, body }) => {
+        if (
+          !requireInternal(request.headers.get("authorization") ?? undefined)
+        ) {
+          set.status = 401;
+          return { error: "unauthorized" };
+        }
+        const parsed = appSettingsPatchSchema.safeParse(body);
+        if (!parsed.success) {
+          set.status = 400;
+          return {
+            error: parsed.error.issues.map((i) => i.message).join("; "),
+          };
+        }
+        const next = await patchAppSettings(store, parsed.data);
+        if (!next) {
+          set.status = 409;
+          return { error: "the app settings changed meanwhile; try again" };
+        }
+        await publish();
+        return { settings: next, version: await store.version() };
+      })
+      // The external MCP servers besides `mcp_url` (docs/mcp.md). Those who may
+      // change the app settings change these; anyone else signed in is shown
+      // the names and descriptions only. A key goes in and never comes out: no
+      // answer has it, and only the editors are told whether there is one.
+      .get("/api/mcp-servers", async ({ cookie, set }) => {
+        set.headers["cache-control"] = "no-store";
+        const s = await requireSession(cookieSid(cookie as never));
+        if (!s) {
+          set.status = 401;
+          return { error: "unauthorized" };
+        }
+        if (!canManageAppSettings(s.role))
+          return { servers: await mcpServers.summaries(), can_edit: false };
+        return {
+          servers: await mcpServers.views(),
+          can_edit: true,
+          token_problem: mcpServers.tokenProblem,
+        };
+      })
+      .post("/api/mcp-servers", async ({ cookie, set, body }) => {
+        const refused = await refuseMcpChange(cookie, set);
+        if (refused) return refused;
+        const parsed = mcpServerCreateSchema.safeParse(body);
+        if (!parsed.success) {
+          set.status = 400;
+          return {
+            error: parsed.error.issues.map((i) => i.message).join("; "),
+          };
+        }
+        await mcpServers.create(parsed.data);
+        return mcpSaved();
+      })
+      .patch(
+        "/api/mcp-servers/:name",
+        async ({ cookie, set, params, body }) => {
+          const refused = await refuseMcpChange(cookie, set);
+          if (refused) return refused;
+          const parsed = mcpServerPatchSchema.safeParse(body);
+          if (!parsed.success) {
+            set.status = 400;
+            return {
+              error: parsed.error.issues.map((i) => i.message).join("; "),
+            };
+          }
+          await mcpServers.update(params.name, parsed.data);
+          return mcpSaved();
+        },
+      )
+      .delete("/api/mcp-servers/:name", async ({ cookie, set, params }) => {
+        const refused = await refuseMcpChange(cookie, set);
+        if (refused) return refused;
+        await mcpServers.remove(params.name);
+        return mcpSaved();
+      })
+      // Asked by the bot right before it connects, so the key stays out of the
+      // snapshot, which the bot keeps on its disk.
+      .post(
+        "/internal/mcp-servers/:name/credential",
+        async ({ headers, set, params, body }) => {
+          set.headers["cache-control"] = "no-store";
+          if (!requireInternal(headers.authorization)) {
+            set.status = 401;
+            return { error: "unauthorized" };
+          }
+          const raw = (body ?? {}) as { guild_id?: unknown; url?: unknown };
+          return mcpServers.credential(
+            params.name,
+            String(raw.guild_id ?? ""),
+            String(raw.url ?? ""),
+          );
         },
       )
       .get("/api/blocked", async ({ cookie, set }) => {
@@ -1141,8 +1725,8 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
       })
       // The model Anthropic API turns switch to while the month's budget is
       // nearly spent, the threshold that switches them, and whether they do now
-      // (#89, #95). Everyone who may read the cost may read this; only an
-      // Administrator changes it.
+      // (#89, #95). Everyone who may read the cost may read this; Moderators
+      // and Administrators change it, as the other app settings (#161).
       .get("/api/budget-fallback", async ({ cookie, set }) => {
         set.headers["cache-control"] = "no-store";
         const s = await requireSession(cookieSid(cookie as never));
@@ -1222,7 +1806,13 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
         // 304. The threshold reaches it through `/internal/budget` instead.
         await store.bumpVersion();
         await publish();
-        return { fallback, threshold_usd: await loadBudgetThreshold(store) };
+        const version = await store.version();
+        return {
+          fallback,
+          threshold_usd: await loadBudgetThreshold(store),
+          version,
+          snapshot_version: version,
+        };
       })
       // The bot asks this every few minutes (#89). It has no Admin API key: the
       // decision is made here, from the same figures the page shows and the
@@ -1443,14 +2033,15 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
           set.status = 401;
           return { error: "unauthorized" };
         }
-        if (
-          !guildId.safeParse(params.id).success ||
-          !(await guildOk(env, hooks, s.access_token, params.id, s.role))
-        ) {
+        const access = guildId.safeParse(params.id).success
+          ? await guildAccess(env, hooks, s.access_token, params.id, s.role)
+          : { open: false, manage: false };
+        if (!access.open) {
           set.status = 404;
           return { error: "guild not found" };
         }
         return {
+          can_edit: access.manage,
           skills: guildSkills(await store.listSkills(), params.id),
           commands: (await store.listSkillCommands()).filter(
             (c) => c.guild_id === params.id,
@@ -1463,12 +2054,17 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
           set.status = 401;
           return { error: "unauthorized" };
         }
-        if (
-          !guildId.safeParse(params.id).success ||
-          !(await guildOk(env, hooks, s.access_token, params.id, s.role))
-        ) {
+        const access = guildId.safeParse(params.id).success
+          ? await guildAccess(env, hooks, s.access_token, params.id, s.role)
+          : { open: false, manage: false };
+        if (!access.open) {
           set.status = 404;
           return { error: "guild not found" };
+        }
+        // An import changes this server only: the source just has to open (#166).
+        if (!access.manage) {
+          set.status = 403;
+          return { error: MANAGE_REQUIRED };
         }
         const parsed = skillAction.safeParse(body);
         if (!parsed.success) {
@@ -1584,7 +2180,14 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
           set.status = 401;
           return { error: "unauthorized" };
         }
-        if (!(await guildOk(env, hooks, s.access_token, params.id, s.role))) {
+        const access = await guildAccess(
+          env,
+          hooks,
+          s.access_token,
+          params.id,
+          s.role,
+        );
+        if (!access.open) {
           set.status = 404;
           return { error: "guild not found" };
         }
@@ -1592,7 +2195,10 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
           store.listArtifacts(params.id),
           store.listArtifactCommands(),
         ]);
-        return { sites: decorateArtifacts(sites, commands) };
+        return {
+          can_edit: access.manage,
+          sites: decorateArtifacts(sites, commands),
+        };
       })
       .patch(
         "/api/guilds/:id/artifacts/:token",
@@ -1602,9 +2208,20 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
             set.status = 401;
             return { error: "unauthorized" };
           }
-          if (!(await guildOk(env, hooks, s.access_token, params.id, s.role))) {
+          const access = await guildAccess(
+            env,
+            hooks,
+            s.access_token,
+            params.id,
+            s.role,
+          );
+          if (!access.open) {
             set.status = 404;
             return { error: "guild not found" };
+          }
+          if (!access.manage) {
+            set.status = 403;
+            return { error: MANAGE_REQUIRED };
           }
           const action = parseArtifactAction(body);
           if (!action) {
@@ -1635,10 +2252,132 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
           return { ok: true, pending: cmd.action, token };
         },
       )
+      .post("/internal/exports/ack", async ({ request, set, body }) => {
+        if (
+          !requireInternal(request.headers.get("authorization") ?? undefined)
+        ) {
+          set.status = 401;
+          return { error: "unauthorized" };
+        }
+        const parsed = workspaceExportAckSchema.safeParse(body);
+        if (!parsed.success) {
+          set.status = 400;
+          return { error: "invalid export acknowledgement" };
+        }
+        await store.ackWorkspaceExportCommand(
+          parsed.data.id,
+          parsed.data.result,
+        );
+        await publish();
+        return { ok: true };
+      })
+      .get("/api/guilds/:id/exports", async ({ cookie, set, params }) => {
+        const s = await requireSession(cookieSid(cookie as never));
+        if (!s) {
+          set.status = 401;
+          return { error: "unauthorized" };
+        }
+        const access = guildId.safeParse(params.id).success
+          ? await guildAccess(env, hooks, s.access_token, params.id, s.role)
+          : { open: false, manage: false };
+        if (!access.open) {
+          set.status = 404;
+          return { error: "guild not found" };
+        }
+        const commands = await store.listWorkspaceExportCommands(params.id);
+        return {
+          can_edit: access.manage,
+          exports: commands.map((c) => redactExportForViewer(c, access.manage)),
+          limits: {
+            max_raw_bytes: WORKSPACE_EXPORT_MAX_RAW_BYTES,
+            max_archive_bytes: WORKSPACE_EXPORT_MAX_ARCHIVE_BYTES,
+            ttl_secs: Math.floor(WORKSPACE_EXPORT_TTL_MS / 1000),
+            cooldown_secs: Math.floor(WORKSPACE_EXPORT_COOLDOWN_MS / 1000),
+          },
+        };
+      })
+      .post(
+        "/api/guilds/:id/exports",
+        async ({ cookie, set, params, body }) => {
+          const s = await requireSession(cookieSid(cookie as never));
+          if (!s) {
+            set.status = 401;
+            return { error: "unauthorized" };
+          }
+          const access = guildId.safeParse(params.id).success
+            ? await guildAccess(env, hooks, s.access_token, params.id, s.role)
+            : { open: false, manage: false };
+          if (!access.open) {
+            set.status = 404;
+            return { error: "guild not found" };
+          }
+          if (!access.manage) {
+            set.status = 403;
+            return { error: MANAGE_REQUIRED };
+          }
+          const parsed = workspaceExportRequestSchema.safeParse(body ?? {});
+          if (!parsed.success) {
+            set.status = 400;
+            return { error: "invalid export request" };
+          }
+          const recent = await store.listWorkspaceExportCommands(params.id);
+          if (recent.some((c) => c.result === null)) {
+            set.status = 409;
+            return {
+              error:
+                "このサーバーのエクスポートを準備中です。完了するまで待ってください。",
+            };
+          }
+          const latest = recent[0];
+          const currentNow = now();
+          if (
+            latest &&
+            currentNow - latest.created_at < WORKSPACE_EXPORT_COOLDOWN_MS
+          ) {
+            const retryAfter = Math.ceil(
+              (WORKSPACE_EXPORT_COOLDOWN_MS -
+                (currentNow - latest.created_at)) /
+                1000,
+            );
+            set.status = 429;
+            set.headers["retry-after"] = String(Math.max(1, retryAfter));
+            return {
+              error: `連続して実行できません。${Math.max(1, retryAfter)} 秒後に再試行してください。`,
+              retry_after_secs: Math.max(1, retryAfter),
+            };
+          }
+          const command = await store.enqueueWorkspaceExportCommand(
+            params.id,
+            parsed.data.include_settings,
+            currentNow,
+          );
+          await publish();
+          return { ok: true, command };
+        },
+      )
       .post("/api/guilds/:id/clear", unavailable)
       .post("/api/guilds/:id/retry", unavailable)
       .get("/api/guilds/:id/context", unavailable)
-      .get("/api/guilds/:id/channels", unavailable)
+      .get("/api/guilds/:id/channels", async ({ cookie, set, params }) => {
+        const s = await requireSession(cookieSid(cookie as never));
+        if (!s) {
+          set.status = 401;
+          return { error: "unauthorized" };
+        }
+        if (!(await guildOk(env, hooks, s.access_token, params.id, s.role))) {
+          set.status = 404;
+          return { error: "guild not found" };
+        }
+        try {
+          const channels = hooks.listChannels
+            ? await hooks.listChannels(params.id)
+            : await fetchGuildChannels(env, params.id);
+          return { channels };
+        } catch {
+          set.status = 502;
+          return { error: "could not list the server's channels" };
+        }
+      })
       .get("/api/vpn/status", unavailable)
       .get("/api/github/status", unavailable)
   );
@@ -1690,31 +2429,80 @@ async function guildOk(
   guildId: string,
   role: Role,
 ): Promise<boolean> {
+  return (await guildAccess(env, hooks, accessToken, guildId, role)).open;
+}
+
+/** Refusal of a server settings write by someone who may only look (#166). */
+const MANAGE_REQUIRED = "Manage Server permission required";
+
+/**
+ * Whether the user may open a server's settings (`open`: a member, or an
+ * Administrator / Moderator for any server the bot is in) and change them
+ * (`manage`, #166): Discord's Manage Server or Administrator there, its owner,
+ * or an Administrator / Moderator. One read of the user's guild list answers
+ * both, so a second call cannot be rate limited into a wrong "no".
+ */
+async function guildAccess(
+  env: WebEnv,
+  hooks: AppHooks,
+  accessToken: string,
+  guildId: string,
+  role: Role,
+): Promise<{ open: boolean; manage: boolean }> {
+  const staff = canViewAllGuilds(role);
   // Moderation scope: an admin/mod may open any server the bot is in, even one
   // they do not share. Everyone else still needs the OAuth intersection.
   // A failed bot-guild fetch falls through to the member check rather than
   // returning false, so a Discord hiccup cannot lock an admin out of a server
   // they are actually in.
-  if (canViewAllGuilds(role)) {
+  if (staff) {
     try {
       const bot = hooks.listBotGuilds
         ? await hooks.listBotGuilds()
         : await fetchBotGuilds(env);
-      if (bot.some((g) => g.id === guildId)) return true;
+      if (bot.some((g) => g.id === guildId))
+        return { open: true, manage: true };
     } catch {
       /* fall through to the member check */
     }
   }
-  if (hooks.guildAccess) return hooks.guildAccess(accessToken, guildId);
+  if (hooks.guildAccess) {
+    const open = await hooks.guildAccess(accessToken, guildId);
+    if (!open) return { open, manage: false };
+    const manage =
+      staff ||
+      (hooks.guildManage
+        ? await hooks.guildManage(accessToken, guildId)
+        : false);
+    return { open, manage };
+  }
   try {
     const [userG, botG] = await Promise.all([
       fetchUserGuilds(accessToken),
       fetchBotGuilds(env),
     ]);
-    return intersectGuilds(userG, botG).some((g) => g.id === guildId);
+    const guild = intersectGuilds(userG, botG).find((g) => g.id === guildId);
+    return {
+      open: Boolean(guild),
+      manage: Boolean(guild && (staff || canManageGuild(guild))),
+    };
   } catch {
-    return false;
+    return { open: false, manage: false };
   }
+}
+
+/**
+ * Stopping or resuming the bot for a whole server is a moderation power
+ * (`canModerate`, decision record #64). The refusal covers the whole request,
+ * so a mixed PATCH is never half-saved.
+ */
+function refuseKillSwitchPatch(
+  role: Role,
+  patch: { bot_disabled?: boolean },
+): string | null {
+  return patch.bot_disabled !== undefined && !canModerate(role)
+    ? "only a moderator or administrator can stop or resume the bot for a server"
+    : null;
 }
 
 function unavailable({ set }: { set: { status?: number | string } }) {

@@ -28,6 +28,10 @@ function setup(
     closeAfterReady?: "quietly" | "with an error";
     /** A voice connection already open in the server. */
     existing?: { state: { status: string } };
+    /** Clips play until `finishClip()`; without, they end at once. */
+    holdClips?: boolean;
+    /** The Opus packets each clip's resource gives the player. */
+    clipPackets?: string[];
   } = {},
 ) {
   const runtime = new Runtime(
@@ -48,6 +52,31 @@ function setup(
   const connection = Object.assign(new EventEmitter(), {
     state: { status: "ready" },
     destroyed: false,
+    joinConfig: {
+      channelId: "vc1",
+      guildId: "g1",
+      group: "default",
+      selfDeaf: false,
+      selfMute: true,
+    },
+    /** selfMute of each voice state sent after joining. */
+    mutes: [] as boolean[],
+    rejoin(config: { selfMute: boolean }) {
+      this.mutes.push(config.selfMute);
+      this.joinConfig = { ...this.joinConfig, ...config };
+      return true;
+    },
+    /** The players subscribed, and how many were unsubscribed. */
+    players: [] as unknown[],
+    unsubscribed: 0,
+    subscribe(player: unknown) {
+      this.players.push(player);
+      return {
+        unsubscribe: () => {
+          this.unsubscribed++;
+        },
+      };
+    },
     destroy() {
       this.destroyed = true;
       this.state.status = "destroyed";
@@ -68,6 +97,7 @@ function setup(
   const guild = {
     voiceAdapterCreator: () => ({}),
     members: {
+      me: { displayName: "hibana" },
       fetch: async (id: string) => {
         lookups.push(id);
         if (options.failLookup) throw new Error("Unknown Member");
@@ -78,7 +108,10 @@ function setup(
       },
     },
   };
-  const client = { guilds: { fetch: async () => guild } };
+  const client = {
+    user: { id: "bot1" },
+    guilds: { fetch: async () => guild },
+  };
   const streams: StreamCall[] = [];
   const fakeStream = ((o: Parameters<typeof streamSpeech>[0]) => {
     let resolve!: () => void;
@@ -124,15 +157,43 @@ function setup(
     };
   }) as typeof streamSpeech;
   const errors: unknown[] = [];
+  const players: { played: string[]; stopped: boolean }[] = [];
+  const clipEnds: (() => void)[] = [];
   const port = new DiscordRecordingPort(
     client as never,
     runtime,
     (e) => errors.push(e),
     {
       joinVoiceChannel: (() => connection) as never,
-      entersState: (async () => connection) as never,
+      // A player reaches Idle when its clip ends; the connection is Ready.
+      entersState: (async (target: unknown) => {
+        if (options.holdClips && players.includes(target as never))
+          await new Promise<void>((r) => clipEnds.push(r));
+        return target;
+      }) as never,
       getVoiceConnection: (() => options.existing) as never,
       streamSpeech: fakeStream,
+      createAudioPlayer: (() => {
+        const player = Object.assign(new EventEmitter(), {
+          played: [] as string[],
+          stopped: false,
+          play(resource: { path: string; read(): Buffer | null }) {
+            this.played.push(resource.path);
+            // As the player does every 20 ms, until the clip runs out.
+            while (resource.read());
+          },
+          stop() {
+            this.stopped = true;
+            return true;
+          },
+        });
+        players.push(player);
+        return player;
+      }) as never,
+      createAudioResource: ((path: string) => {
+        const left = (options.clipPackets ?? []).map((p) => Buffer.from(p));
+        return { path, read: () => left.shift() ?? null };
+      }) as never,
     },
   );
   const heard: { userId: string; name: string; text: string }[] = [];
@@ -169,6 +230,9 @@ function setup(
     audio,
     disconnected: () => disconnected,
     failing: () => failing,
+    players,
+    /** The clip playing now ends. */
+    finishClip: () => clipEnds.shift()?.(),
     join: () => port.join("g1", "vc1", events),
     /** The speaker sends a packet. */
     say: (userId: string, packet: string) =>
@@ -425,5 +489,304 @@ describe("DiscordRecordingPort.join", () => {
     s.connection.emit("disconnected");
     await tick();
     expect(s.disconnected()).toBe(1);
+  });
+});
+
+describe("scheduled clips during a recording", () => {
+  test("a clip unmutes the recording while it plays, then mutes it again", async () => {
+    const s = setup();
+    const handle = await s.join();
+    expect(await handle.play("/assets/ema.wav", 300_000)).toBe(true);
+    expect(s.players.map((p) => p.played)).toEqual([["/assets/ema.wav"]]);
+    expect(s.connection.mutes).toEqual([false, true]);
+    expect(s.connection.unsubscribed).toBe(1);
+    expect(s.players[0]!.stopped).toBe(true);
+    expect(s.errors).toEqual([]);
+  });
+
+  test("a second clip waits for the one playing, which is not cut off", async () => {
+    const s = setup({ holdClips: true });
+    const handle = await s.join();
+    const first = handle.play("/assets/a.wav", 300_000);
+    const second = handle.play("/assets/b.wav", 300_000);
+    await tick();
+    expect(s.players).toHaveLength(1);
+    expect(s.players[0]!.stopped).toBe(false);
+    s.finishClip();
+    await first;
+    await tick();
+    expect(s.players).toHaveLength(2);
+    s.finishClip();
+    await second;
+    expect(s.connection.mutes).toEqual([false, true, false, true]);
+  });
+
+  test("what a clip plays is kept as the bot's audio and transcribed as what it said", async () => {
+    const s = setup({ clipPackets: ["c1", "c2"] });
+    const handle = await s.join();
+    expect(await handle.play("/assets/ema.wav", 300_000)).toBe(true);
+    // Discord never sends a bot its own audio, so it is taken as it is sent.
+    expect(s.audio).toEqual([
+      { userId: "bot1", packets: ["c1", "c2"], ended: true },
+    ]);
+    expect(s.streams).toHaveLength(1);
+    const own = s.streams[0]!;
+    const fed: string[] = [];
+    for (let p; (p = own.opus.read()) !== null;) fed.push(String(p));
+    expect(fed).toEqual(["c1", "c2"]);
+    expect(own.opus.writableEnded).toBe(true);
+    own.onMessage({
+      type: "transcript.partial",
+      is_final: true,
+      speech_final: true,
+      text: "おはよう",
+      start: 0,
+    });
+    await tick();
+    expect(s.heard).toEqual([
+      { userId: "bot1", name: "hibana", text: "おはよう" },
+    ]);
+    // Leaving waits for the clip's transcript to be finished.
+    let left = false;
+    const leaving = handle.leave(true).then(() => (left = true));
+    await tick();
+    expect(left).toBe(false);
+    own.finish();
+    await leaving;
+    expect(s.errors).toEqual([]);
+  });
+
+  test("a clip is still played and kept when sixteen xAI streams are open, but not transcribed", async () => {
+    const s = setup({ clipPackets: ["c1"] });
+    const handle = await s.join();
+    for (let i = 0; i < 8; i++) {
+      s.speaking.emit("start", `u${i}`);
+      await tick();
+      s.pause(`u${i}`);
+      await tick();
+      s.speaking.emit("start", `u${i}`);
+      await tick();
+    }
+    expect(s.streams).toHaveLength(16);
+    expect(await handle.play("/assets/ema.wav", 300_000)).toBe(true);
+    expect(s.streams).toHaveLength(16);
+    expect(s.audio.filter((a) => a.userId === "bot1")).toEqual([
+      { userId: "bot1", packets: ["c1"], ended: true },
+    ]);
+  });
+
+  test("leaving stops the clip, and nothing plays after", async () => {
+    const s = setup({ holdClips: true });
+    const handle = await s.join();
+    const playing = handle.play("/assets/a.wav", 300_000);
+    await tick();
+    await handle.leave(false);
+    expect(s.players[0]!.stopped).toBe(true);
+    s.finishClip();
+    await playing;
+    // Left: no voice state is sent on a destroyed connection.
+    expect(s.connection.mutes).toEqual([false]);
+    expect(await handle.play("/assets/b.wav", 300_000)).toBe(false);
+    expect(s.players).toHaveLength(1);
+  });
+});
+
+describe("direct messages (#152)", () => {
+  const portWith = (
+    users: Record<string, { bot: boolean; error?: unknown }>,
+  ) => {
+    const sent: { userId: string; payload: Record<string, unknown> }[] = [];
+    const client = {
+      users: {
+        fetch: async (id: string) => {
+          const user = users[id];
+          if (!user)
+            throw Object.assign(new Error("Unknown User"), { code: 10013 });
+          return {
+            bot: user.bot,
+            send: async (payload: Record<string, unknown>) => {
+              if (user.error) throw user.error;
+              sent.push({ userId: id, payload });
+            },
+          };
+        },
+      },
+    };
+    const port = new DiscordRecordingPort(
+      client as never,
+      new Runtime(loadConfig({ ANTHROPIC_API_KEY: "fixture" })),
+      () => {},
+    );
+    return { port, sent };
+  };
+
+  test("a person is sent it with the file, and nobody is pinged", async () => {
+    const t = portWith({ u1: { bot: false } });
+    expect(
+      await t.port.direct("u1", {
+        content: "要約",
+        files: [{ name: "transcript.txt", data: Buffer.from("全文") }],
+      }),
+    ).toBe("sent");
+    expect(t.sent[0]!.payload.allowedMentions).toEqual({ parse: [] });
+    expect((t.sent[0]!.payload.files as unknown[]).length).toBe(1);
+  });
+
+  test("a bot is not sent it", async () => {
+    const t = portWith({ b1: { bot: true } });
+    expect(await t.port.direct("b1", { content: "要約" })).toBe("bot");
+    expect(t.sent).toEqual([]);
+  });
+
+  test("a closed inbox, or no server in common, is 'closed'; anything else throws", async () => {
+    const t = portWith({
+      closed: {
+        bot: false,
+        error: Object.assign(new Error("Cannot send"), { code: 50007 }),
+      },
+      left: {
+        bot: false,
+        error: Object.assign(new Error("No mutual guilds"), { code: 50278 }),
+      },
+      limited: {
+        bot: false,
+        error: Object.assign(new Error("Rate limited"), { code: 20016 }),
+      },
+    });
+    expect(await t.port.direct("closed", { content: "要約" })).toBe("closed");
+    expect(await t.port.direct("left", { content: "要約" })).toBe("closed");
+    await expect(t.port.direct("limited", { content: "要約" })).rejects.toThrow(
+      "Rate limited",
+    );
+    await expect(t.port.direct("gone", { content: "要約" })).rejects.toThrow(
+      "Unknown User",
+    );
+  });
+});
+
+describe("icons for the recording's page (#155)", () => {
+  type Owner = { bot: boolean; url: string };
+  const portWith = (o: {
+    members?: Record<string, Owner>;
+    users?: Record<string, Owner>;
+    respond?: (url: string) => Response;
+  }) => {
+    const asked: { url: string; options: unknown }[] = [];
+    const fetched: string[] = [];
+    const avatarOf = (owner: Owner) => (options: unknown) => {
+      asked.push({ url: owner.url, options });
+      return owner.url;
+    };
+    const client = {
+      guilds: {
+        fetch: async () => ({
+          members: {
+            fetch: async (id: string) => {
+              const m = o.members?.[id];
+              if (!m) throw new Error("Unknown Member");
+              return {
+                user: { bot: m.bot },
+                displayAvatarURL: avatarOf(m),
+              };
+            },
+          },
+        }),
+      },
+      users: {
+        fetch: async (id: string) => {
+          const u = o.users?.[id];
+          if (!u) throw new Error("Unknown User");
+          return { bot: u.bot, displayAvatarURL: avatarOf(u) };
+        },
+      },
+    };
+    const port = new DiscordRecordingPort(
+      client as never,
+      new Runtime(loadConfig({ ANTHROPIC_API_KEY: "fixture" })),
+      () => {},
+      {
+        fetch: async (url) => {
+          fetched.push(url);
+          return (
+            o.respond?.(url) ??
+            new Response(new Uint8Array([1, 2, 3]), {
+              headers: { "content-type": "image/webp" },
+            })
+          );
+        },
+      },
+    );
+    return { port, asked, fetched };
+  };
+
+  test("the member's icon in the server, 512 px and still", async () => {
+    const t = portWith({
+      members: { u1: { bot: false, url: "https://cdn/guild-icon" } },
+      users: { u1: { bot: false, url: "https://cdn/user-icon" } },
+    });
+    const avatar = await t.port.avatar("1001", "u1");
+    expect(avatar).toEqual({ data: Buffer.from([1, 2, 3]), ext: "webp" });
+    expect(t.fetched).toEqual(["https://cdn/guild-icon"]);
+    expect(t.asked[0]!.options).toEqual({
+      extension: "webp",
+      size: 512,
+      forceStatic: true,
+    });
+  });
+
+  test("someone who left the server: their own icon", async () => {
+    const t = portWith({
+      users: { u1: { bot: false, url: "https://cdn/user-icon" } },
+    });
+    expect((await t.port.avatar("1001", "u1"))!.ext).toBe("webp");
+    expect(t.fetched).toEqual(["https://cdn/user-icon"]);
+  });
+
+  test("Discord's default icon comes as PNG", async () => {
+    const t = portWith({
+      members: { u1: { bot: false, url: "https://cdn/embed/avatars/0.png" } },
+      respond: () =>
+        new Response(new Uint8Array([9]), {
+          headers: { "content-type": "image/png" },
+        }),
+    });
+    expect((await t.port.avatar("1001", "u1"))!.ext).toBe("png");
+  });
+
+  test("a bot has none taken", async () => {
+    const t = portWith({
+      members: { b1: { bot: true, url: "https://cdn/b" } },
+    });
+    expect(await t.port.avatar("1001", "b1")).toBeNull();
+    expect(t.fetched).toEqual([]);
+  });
+
+  test("an error, something not an image, or one over 1 MB throws", async () => {
+    const member = { u1: { bot: false, url: "https://cdn/icon" } };
+    await expect(
+      portWith({
+        members: member,
+        respond: () => new Response("", { status: 404 }),
+      }).port.avatar("1001", "u1"),
+    ).rejects.toThrow("HTTP 404");
+    await expect(
+      portWith({
+        members: member,
+        respond: () =>
+          new Response("<html>", { headers: { "content-type": "text/html" } }),
+      }).port.avatar("1001", "u1"),
+    ).rejects.toThrow("not an image");
+    await expect(
+      portWith({
+        members: member,
+        respond: () =>
+          new Response(new Uint8Array(1_000_001), {
+            headers: { "content-type": "image/webp" },
+          }),
+      }).port.avatar("1001", "u1"),
+    ).rejects.toThrow("too large");
+    await expect(portWith({}).port.avatar("1001", "gone")).rejects.toThrow(
+      "Unknown User",
+    );
   });
 });

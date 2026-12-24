@@ -6,6 +6,7 @@ import type {
   BetaManagedAgentsTextBlock,
 } from "@anthropic-ai/sdk/resources/beta/sessions/events";
 import type { Runtime } from "../runtime";
+import { mcpCatalog } from "../tools/mcp";
 import type { Context } from "../types";
 import { inlineImages } from "./images";
 import type { WorkspaceVariant } from "./select";
@@ -52,8 +53,8 @@ export async function workspaceSystem(
 }
 
 /** Who the bot is here and what kind of place this is: persona, the server's
- *  or the person's own instructions, and whether the conversation is a
- *  channel, a thread or a direct message. It is user-role text, because server
+ *  or the person's own instructions, whether the conversation is a channel, a
+ *  thread or a direct message, and the MCP servers registered for it. It is user-role text, because server
  *  members write part of it. There is no skills section (this path offers
  *  none) and no date (a session outlives the day; each message carries its
  *  own). */
@@ -76,6 +77,7 @@ export async function workspaceContextBlock(
     section("persona", persona),
     section("instructions", settings.context?.text ?? ""),
     section("place", place),
+    section("mcp_servers", mcpCatalog(runtime, ctx.guildId)),
     "</hibana_context>",
   ]
     .filter(Boolean)

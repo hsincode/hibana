@@ -3,7 +3,14 @@
 // transcript as an artifact that lives three days, the room bounded over
 // every recording. Discord, xAI and the browser are not involved; the
 // artifact is served by a real `Sites` on a local port.
-import { afterEach, describe, expect, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  setSystemTime,
+  test,
+} from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,8 +26,10 @@ import {
   ChunkBuilder,
   recordingManifest,
   type AudioChunk,
+  type Avatar,
 } from "../recording-audio";
 import {
+  RECORDING_AVATAR_MAX,
   Recorder,
   type RecordingEvents,
   type RecordingPort,
@@ -317,7 +326,15 @@ test("the page's data has no Discord IDs, and a line of someone whose audio is n
     endedAt: 61_000,
     ending: "終わり",
     expiresAt: 999,
-    participants: ["Aoi", "Ren"],
+    participants: new Map([
+      ["111111111111111111", "Aoi"],
+      ["222222222222222222", "Ren"],
+      ["333333333333333333", "Mio"],
+    ]),
+    avatars: new Map([
+      ["111111111111111111", { data: Buffer.from([1]), ext: "webp" as const }],
+      ["333333333333333333", { data: Buffer.from([1]), ext: "png" as const }],
+    ]),
     chunks: [
       {
         speaker: 1,
@@ -336,9 +353,20 @@ test("the page's data has no Discord IDs, and a line of someone whose audio is n
   });
   expect(JSON.stringify(m)).not.toContain("111111111111111111");
   expect(JSON.stringify(m)).not.toContain("222222222222222222");
-  expect(m.speakers).toEqual([{ id: 1, name: "Aoi", file: "audio/s1.ogg" }]);
+  expect(JSON.stringify(m)).not.toContain("333333333333333333");
+  // People are told apart by their place in `participants`, which also
+  // names their icon's file (#155).
+  expect(m.participants).toEqual([
+    { name: "Aoi", avatar: "avatars/p0.webp" },
+    { name: "Ren", avatar: null },
+    { name: "Mio", avatar: "avatars/p2.png" },
+  ]);
+  expect(m.speakers).toEqual([
+    { id: 1, name: "Aoi", file: "audio/s1.ogg", p: 0 },
+  ]);
   expect(m.chunks).toEqual([{ s: 1, o: 0, b: 10, t: 1_000, d: 500 }]);
   expect(m.lines.map((l) => l.s)).toEqual([1, null]);
+  expect(m.lines.map((l) => l.p)).toEqual([0, 1]);
 });
 
 test("a byte range is read as browsers send it", () => {
@@ -354,6 +382,11 @@ test("a byte range is read as browsers send it", () => {
 // --- The recorder with a real `Sites` -------------------------------------
 
 const START = Date.UTC(2026, 9, 30, 5, 0, 0);
+// `Sites` drops an expired artifact by the clock, and a recording's lives
+// three days from START: the clock is held there, or these tests fail once
+// three days have passed since START.
+beforeEach(() => setSystemTime(START));
+afterEach(() => setSystemTime());
 
 class Port implements RecordingPort {
   sent: { channelId: string; content: string }[] = [];
@@ -370,9 +403,29 @@ class Port implements RecordingPort {
   async send(channelId: string, message: { content: string }) {
     this.sent.push({ channelId, content: message.content });
   }
+  /** Who takes direct messages. Nobody by default: the result then goes to
+   *  the channel. */
+  dmOpen = new Set<string>();
+  directs: { userId: string; content: string }[] = [];
+  async direct(userId: string, message: { content: string }) {
+    if (!this.dmOpen.has(userId)) return "closed" as const;
+    this.directs.push({ userId, content: message.content });
+    return "sent" as const;
+  }
   async join(_g: string, _c: string, events: RecordingEvents) {
     this.events = events;
-    return { leave: async () => {} };
+    return { leave: async () => {}, play: async () => true };
+  }
+  /** The icons Discord has, by user ID; one missing throws (#155). */
+  icons = new Map<string, Avatar | null>([
+    ["u1", { data: Buffer.from("aoi-icon"), ext: "webp" }],
+  ]);
+  iconsAsked: string[] = [];
+  async avatar(_g: string, userId: string) {
+    this.iconsAsked.push(userId);
+    const icon = this.icons.get(userId);
+    if (icon === undefined) throw new Error("Unknown User");
+    return icon;
   }
 }
 
@@ -397,6 +450,7 @@ function recorderWith(
 ) {
   const port = new Port();
   const errors: unknown[] = [];
+  const warnings: object[] = [];
   const llm = {
     complete: async () =>
       ({
@@ -415,7 +469,7 @@ function recorderWith(
     llm,
     port,
     dir: join(root, "recordings"),
-    log: { info: () => {}, warn: () => {} },
+    log: { info: () => {}, warn: (record) => warnings.push(record) },
     report: (e) => errors.push(e),
     maxMs: 3 * 3600_000,
     maxSessions: 2,
@@ -428,7 +482,7 @@ function recorderWith(
     },
     now: options.now ?? (() => START),
   });
-  return { recorder, port, errors };
+  return { recorder, port, errors, warnings };
 }
 
 /** Someone speaks for `ms`, the packets arriving in time. */
@@ -471,10 +525,15 @@ describe("recording with audio", () => {
     const dir = join(root, "sites", site!.directory!);
     expect(readdirSync(dir).sort()).toEqual([
       "audio",
+      "avatars",
       "index.html",
       "manifest.json",
       "player.js",
     ]);
+    // The icon is kept in the artifact, not linked from Discord (#155).
+    expect(readFileSync(join(dir, "avatars", "p0.webp"), "utf8")).toBe(
+      "aoi-icon",
+    );
     const manifest = JSON.parse(
       readFileSync(join(dir, "manifest.json"), "utf8"),
     );
@@ -482,14 +541,45 @@ describe("recording with audio", () => {
       "Aoi",
       "Ren",
     ]);
+    expect(manifest.participants).toEqual([
+      { name: "Aoi", avatar: "avatars/p0.webp" },
+    ]);
     expect(manifest.lines).toEqual([
-      { t: 1_000, s: 1, name: "Aoi", text: "おはようございます" },
+      { t: 1_000, s: 1, p: 0, name: "Aoi", text: "おはようございます" },
     ]);
     expect(manifest.chunks.map((c: { t: number }) => c.t)).toEqual([
       1_000, 4_000,
     ]);
     // Counted against the recordings' room, not the published sites'.
     expect(sites.recordingBytes()).toBe(site!.bytes);
+  });
+
+  test("the link reaches the participants' direct messages, also when nothing was turned into text (#152)", async () => {
+    for (const said of [true, false]) {
+      const root = tempDir();
+      const sites = await sitesIn(root);
+      const { recorder, port, errors } = recorderWith(root, sites);
+      port.dmOpen.add("u1");
+      await recorder.start("1001", "2001", "u1");
+      const events = port.events!;
+      speak(events, "u1", START + 1_000, 2_000);
+      if (said) events.utterance("u1", "Aoi", START + 1_000, "おはよう");
+      await recorder.stop("1001", "u1");
+      await recorder.settled();
+      expect(errors).toEqual([]);
+      const [site] = sites.list();
+      expect(port.directs.map((d) => d.userId)).toEqual(["u1"]);
+      expect(port.directs[0]!.content).toContain(site!.url);
+      const notice = port.sent
+        .filter((m) => m.channelId === "2001")
+        .at(-1)!.content;
+      expect(notice).not.toContain(site!.url);
+      expect(notice).toContain(
+        said
+          ? "要約と全文を参加者 1 人の DM に送りました"
+          : "音声と全文のページを参加者 1 人の DM に送りました",
+      );
+    }
   });
 
   test("the page serves a chunk as a byte range, and a recording cannot be extended or replaced", async () => {
@@ -653,5 +743,57 @@ describe("recording with audio", () => {
     await recorder.settled();
     const summary = port.sent.find((m) => m.content.includes("録音の要約"))!;
     expect(summary.content).not.toContain("🎧");
+  });
+});
+
+describe("participants' icons on the page (#155)", () => {
+  test("an icon that cannot be taken leaves the initial; the artifact is made all the same", async () => {
+    const root = tempDir();
+    const sites = await sitesIn(root);
+    const { recorder, port, errors, warnings } = recorderWith(root, sites);
+    // u1 has an icon; u2 throws (left Discord); u3 is a bot (none).
+    port.icons.set("u3", null);
+    await recorder.start("1001", "2001", "u1");
+    const events = port.events!;
+    speak(events, "u1", START + 1_000, 2_000);
+    events.utterance("u2", "Ren", START + 2_000, "どうも");
+    events.utterance("u3", "Bot", START + 3_000, "…");
+    await recorder.stop("1001", "u1");
+    await recorder.settled();
+    expect(errors).toEqual([]);
+    expect(warnings).toEqual([
+      expect.objectContaining({ failed: 1, taken: 1 }),
+    ]);
+    const [site] = sites.list();
+    const dir = join(root, "sites", site!.directory!);
+    expect(readdirSync(join(dir, "avatars"))).toEqual(["p0.webp"]);
+    const manifest = JSON.parse(
+      readFileSync(join(dir, "manifest.json"), "utf8"),
+    );
+    expect(manifest.participants).toEqual([
+      { name: "Aoi", avatar: "avatars/p0.webp" },
+      { name: "Ren", avatar: null },
+      { name: "Bot", avatar: null },
+    ]);
+  });
+
+  test(`at most ${RECORDING_AVATAR_MAX} icons are taken for one recording`, async () => {
+    const root = tempDir();
+    const sites = await sitesIn(root);
+    const { recorder, port, errors } = recorderWith(root, sites);
+    await recorder.start("1001", "2001", "u1");
+    const events = port.events!;
+    speak(events, "u1", START + 1_000, 2_000);
+    for (let i = 0; i < RECORDING_AVATAR_MAX + 5; i++) {
+      port.icons.set(`p${i}`, { data: Buffer.from([i]), ext: "png" });
+      events.utterance(`p${i}`, `人${i}`, START + 2_000 + i, "はい");
+    }
+    await recorder.stop("1001", "u1");
+    await recorder.settled();
+    expect(errors).toEqual([]);
+    expect(port.iconsAsked.length).toBe(RECORDING_AVATAR_MAX);
+    const [site] = sites.list();
+    const dir = join(root, "sites", site!.directory!);
+    expect(readdirSync(join(dir, "avatars")).length).toBe(RECORDING_AVATAR_MAX);
   });
 });

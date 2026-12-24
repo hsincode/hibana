@@ -1,17 +1,20 @@
 import { useEffect, useId, useState } from "react";
 import { api } from "./api";
 import { Select } from "./controls";
+import { useTrackBotSync } from "./sync";
 import { Badge, Skeleton, ToastArea, useToasts } from "./ui";
 
 /* ============================================================
-   予算が少ないときのモデル（#89、閾値は #95、書き換えは #121、請求月ごとに一度は #128）
+   予算が少ないときのモデル（#89、閾値は #95、書き換えは #121、請求月ごとに一度は #128、
+   Anthropic 以外のモデルは #146）
    「今月の残り」から「今日の推計」を引いた額が閾値を切ると、API は保存された
    設定のうち Anthropic API と Anthropic Workspace を選んでいるものを、請求月ごとに
    一度だけ、ここで選んだモデルに書き換える（apps/api/src/budget-switch.ts）。判定は
    apps/api/src/analytics.ts の budget() が、保存された閾値でする。書き換えは
    bot が 2 分ごとに判定を読みに来たときなので、ここに出る状態とは最大 2 分ずれる。
    書き換えた後は送る直前の差し替えをしないので、選び直したモデルのまま動く。
-   モデル・effort・閾値を変えられるのは Administrator だけ（#95）。
+   モデル・effort・閾値を変えられるのは Administrator だけだった（#95）が、全体の設定に
+   集めたときに Moderator 以上に広げた（#161）。置き場所も利用料のページから全体の設定へ移した。
    ============================================================ */
 
 type Fallback = { preset: string; effort: string };
@@ -75,6 +78,7 @@ export function BudgetFallbackPanel({ reloadKey }: { reloadKey: string }) {
   // 保存した閾値で判定し直した状態を出すため、保存のあとにも読み直す。
   const [saves, setSaves] = useState(0);
   const { toasts, push } = useToasts();
+  const trackBotSync = useTrackBotSync();
   const id = useId();
 
   useEffect(() => {
@@ -118,17 +122,18 @@ export function BudgetFallbackPanel({ reloadKey }: { reloadKey: string }) {
     if (!draft || threshold === null) return;
     setSaving(true);
     try {
-      const r = await api<{ fallback: Fallback; threshold_usd: number }>(
-        "/api/budget-fallback",
-        {
-          method: "PUT",
-          body: JSON.stringify({
-            preset: draft.preset,
-            effort: draft.effort,
-            threshold_usd: threshold,
-          }),
-        },
-      );
+      const r = await api<{
+        fallback: Fallback;
+        threshold_usd: number;
+        snapshot_version?: number;
+      }>("/api/budget-fallback", {
+        method: "PUT",
+        body: JSON.stringify({
+          preset: draft.preset,
+          effort: draft.effort,
+          threshold_usd: threshold,
+        }),
+      });
       setData((d) =>
         d
           ? {
@@ -140,7 +145,13 @@ export function BudgetFallbackPanel({ reloadKey }: { reloadKey: string }) {
       );
       setDraft(null);
       setSaves((n) => n + 1);
-      push("ok", "保存しました。bot には 2 分ほどで届きます");
+      trackBotSync(r.snapshot_version);
+      push(
+        "ok",
+        r.snapshot_version != null
+          ? "保存しました（閾値の反映は最大 2 分）"
+          : "保存しました。bot には 2 分ほどで届きます",
+      );
     } catch (e) {
       push("error", String((e as Error).message ?? e));
     } finally {
@@ -159,9 +170,10 @@ export function BudgetFallbackPanel({ reloadKey }: { reloadKey: string }) {
         を切ったとき、すべてのサーバーと個人設定のうち、Anthropic API（Auto
         を含む）と Anthropic Workspace を選んでいる設定を、請求月（毎月 5
         日〜翌月 4
-        日）ごとに一度だけこのモデルに書き換えます。サブエージェントのモデルとテキスト生成モデルも含みます。Workspace
-        は同じモデルの Workspace にして、Ultra を off
-        にします。その後は自由に変えられ、予算が戻っても元には戻しません。ほかのプロバイダーは変えません。
+        日）ごとに一度だけこのモデルに書き換えます。サブエージェントのモデルも含みます。Workspace
+        は Ultra を off にして、Anthropic API のモデルなら同じモデルの Workspace
+        に、それ以外ならこのモデルにします。テキスト生成モデルは、Anthropic API
+        のモデルを選んだときだけ書き換えます。その後は自由に変えられ、予算が戻っても元には戻しません。ほかのプロバイダーを選んでいる設定は変えません。
       </p>
 
       {err && <p className="stat-note is-error">{err}</p>}
@@ -275,7 +287,9 @@ export function BudgetFallbackPanel({ reloadKey }: { reloadKey: string }) {
             </dl>
           )}
           {data.can_edit || (
-            <p className="stat-note">変更できるのは Administrator です。</p>
+            <p className="stat-note">
+              変更できるのは Moderator と Administrator です。
+            </p>
           )}
         </>
       )}

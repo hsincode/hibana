@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createApp } from "./create-app";
 import { loadTestEnv, type WebEnv } from "./env";
 import {
+  appSettingsPatchSchema,
   applyUserOverridePatch,
   emptyUserOverride,
   guildPatchSchema,
@@ -45,6 +46,9 @@ async function setup(envOverrides: Partial<WebEnv> = {}) {
   );
   const app = createApp(env, store, {
     guildAccess: async () => true,
+    // These tests write as a member who manages the server (#166);
+    // guild-manage.test.ts covers the members who may only look.
+    guildManage: async () => true,
     listGuilds: async () => [{ id: "g1", name: "One", icon: null }],
   });
   return { app, store, env };
@@ -60,6 +64,26 @@ function req(path: string, init: RequestInit & { cookie?: string } = {}) {
     headers.set("content-type", "application/json");
   return new Request(`http://127.0.0.1${path}`, { ...init, headers });
 }
+
+describe("unknown paths", () => {
+  // A path no route matches is answered 404, not the 500 of an unexpected
+  // error: scans for files such as /.env hit the API and set off the
+  // 5xx alert. The answer carries no detail of the request.
+  for (const path of ["/.env", "/wp-login.php", "/api/no-such-route"]) {
+    test(`GET ${path} is 404`, async () => {
+      const { app } = await setup();
+      const res = await app.handle(req(path));
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ error: "not found" });
+    });
+  }
+
+  test("a known route still answers", async () => {
+    const { app } = await setup();
+    const res = await app.handle(req("/healthz"));
+    expect(res.status).toBe(200);
+  });
+});
 
 describe("version", () => {
   test("reports the commit the deployment was built from", async () => {
@@ -79,16 +103,22 @@ describe("version", () => {
 });
 
 describe("authz", () => {
-  test("guild MCP settings survive PATCH and snapshot, reset independently, and require auth", async () => {
+  test("MCP on/off stays the server's and survives PATCH and snapshot; the URL is the app's (#161)", async () => {
     const { app } = await setup();
-    const body = JSON.stringify({
-      mcp_enabled: false,
-      mcp_url: "https://example.com/mcp",
-    });
+    const body = JSON.stringify({ mcp_enabled: false });
     const denied = await app.handle(
       req("/api/guilds/g1/settings", { method: "PATCH", body }),
     );
     expect(denied.status).toBe(401);
+    // The URL is not a server setting any more.
+    const refused = await app.handle(
+      req("/api/guilds/g1/settings", {
+        method: "PATCH",
+        cookie: "sess-admin",
+        body: JSON.stringify({ mcp_url: "https://example.com/mcp" }),
+      }),
+    );
+    expect(refused.status).toBe(400);
     const saved = await app.handle(
       req("/api/guilds/g1/settings", {
         method: "PATCH",
@@ -97,30 +127,43 @@ describe("authz", () => {
       }),
     );
     expect(saved.status).toBe(200);
-    const snapshot = await app.handle(
-      req("/internal/snapshot", {
-        headers: { authorization: "Bearer test-internal" },
+    const snapshot = async () =>
+      (await (
+        await app.handle(
+          req("/internal/snapshot", {
+            headers: { authorization: "Bearer test-internal" },
+          }),
+        )
+      ).json()) as {
+        guilds: Record<string, { mcp_enabled: boolean; mcp_url?: string }>;
+        app_settings: { mcp_url: string };
+      };
+    let data = await snapshot();
+    expect(data.guilds.g1.mcp_enabled).toBe(false);
+    expect("mcp_url" in data.guilds.g1).toBe(false);
+    const url = await app.handle(
+      req("/api/app-settings", {
+        method: "PATCH",
+        cookie: "sess-admin",
+        body: JSON.stringify({ mcp_url: "https://example.com/mcp" }),
       }),
     );
-    const data = (await snapshot.json()) as {
-      guilds: Record<string, { mcp_enabled: boolean; mcp_url: string }>;
-    };
+    expect(url.status).toBe(200);
+    data = await snapshot();
+    expect(data.app_settings.mcp_url).toBe("https://example.com/mcp");
     expect(data.guilds.g1.mcp_enabled).toBe(false);
-    expect(data.guilds.g1.mcp_url).toBe("https://example.com/mcp");
     const reset = await app.handle(
-      req("/api/guilds/g1/settings", {
+      req("/api/app-settings", {
         method: "PATCH",
         cookie: "sess-admin",
         body: JSON.stringify({ mcp_url: null }),
       }),
     );
-    const restored = (await reset.json()) as {
-      settings: { mcp_url: string | null; mcp_enabled: boolean };
-    };
-    expect(restored.settings.mcp_url).toEqual(
-      "https://ww.hsincode.com/api/mcp",
-    );
-    expect(restored.settings.mcp_enabled).toBe(false);
+    const restored = (await reset.json()) as { settings: { mcp_url: string } };
+    expect(restored.settings.mcp_url).toBe("");
+    expect(appSettingsPatchSchema.parse({ mcp_url: "" })).toEqual({
+      mcp_url: "",
+    });
     for (const mcp_url of [
       "invalid",
       "http://example.com/mcp",
@@ -130,7 +173,7 @@ describe("authz", () => {
       "https://127.0.0.1/mcp",
       "https://[::1]/mcp",
     ]) {
-      expect(guildPatchSchema.safeParse({ mcp_url }).success).toBe(false);
+      expect(appSettingsPatchSchema.safeParse({ mcp_url }).success).toBe(false);
     }
   });
   test("oauth start redirects to discord with PKCE", async () => {
@@ -200,7 +243,7 @@ describe("authz", () => {
         (p) => [p.id, p],
       ),
     );
-    expect(catalogById["fable-5"]?.model).toBe("claude-fable-5-1");
+    expect(catalogById["fable-5"]?.model).toBe("claude-fable-5-2");
     expect(catalogById["max-opus-5-5"]?.model).toBe("claude-opus-5-5");
     expect(catalogById["max-opus-5-5"]?.min_role).toBe("premium");
     expect(catalogById["sol"]?.model).toBe("gpt-6.1-sol");
@@ -238,15 +281,15 @@ describe("authz", () => {
       "anthropic-fable-5-5",
       "anthropic-workspace-opus-5-6",
       "anthropic-workspace-fable-5-5",
+      "sonnet-5-6",
+      "anthropic-workspace-sonnet-5-6",
     ])
       expect(freeIds).not.toContain(id);
     expect(freeIds).not.toContain("gemini-3.8-flash");
     expect(freeIds).not.toContain("gemini-4-pro");
     expect(freeIds).not.toContain("gemini-4-flash");
-    expect(freeIds).not.toContain("plus-astra");
     expect(freeIds).not.toContain("plus-6-sol");
     expect(freeIds).not.toContain("plus-6-luna");
-    expect(freeIds).not.toContain("pro-astra");
     expect(freeIds).not.toContain("pro-6-sol");
     expect(freeIds).not.toContain("pro-6-luna");
     expect(freeIds).toContain("opus-5");
@@ -255,6 +298,11 @@ describe("authz", () => {
     expect(freeIds).toContain("gemini-3.7-flash");
     expect(freeIds).toContain("plus-terra");
     expect(freeIds).toContain("pro-terra");
+    // GPT-6.3 Astra ships published on the ids wired for it (2026-12-11).
+    expect(freeIds).toContain("plus-astra");
+    expect(freeIds).toContain("pro-astra");
+    // Sonnet 5.6 (#221): published on the Anthropic API, held to Premium there.
+    expect(freeIds).toContain("anthropic-sonnet-5-6");
 
     const admin = await app.handle(
       req("/api/catalog", { cookie: "sess-admin" }),
@@ -268,6 +316,12 @@ describe("authz", () => {
     expect(byId["opus-5-5"]?.published).toBe(false);
     expect(byId["sonnet-5-5"]?.published).toBe(false);
     expect(byId["sonnet-5-5"]?.model).toBe("claude-sonnet-5-5");
+    for (const id of ["sonnet-5-6", "anthropic-workspace-sonnet-5-6"]) {
+      expect(byId[id]?.published).toBe(false);
+      expect(byId[id]?.model).toBe("claude-sonnet-5-6");
+    }
+    expect(byId["anthropic-sonnet-5-6"]?.published).toBe(true);
+    expect(byId["anthropic-sonnet-5-6"]?.model).toBe("claude-sonnet-5-6");
     expect(byId["grok-4.7-heavy"]?.published).toBe(false);
     expect(byId["anthropic-opus-5-6"]?.published).toBe(false);
     expect(byId["anthropic-opus-5-6"]?.model).toBe("claude-opus-5-6");
@@ -276,8 +330,10 @@ describe("authz", () => {
     expect(byId["gemini-3.8-flash"]?.published).toBe(false);
     expect(byId["gemini-4-pro"]?.published).toBe(false);
     expect(byId["gemini-4-flash"]?.published).toBe(false);
-    expect(byId["plus-astra"]?.published).toBe(false);
-    expect(byId["pro-astra"]?.published).toBe(false);
+    expect(byId["plus-astra"]?.published).toBe(true);
+    expect(byId["plus-astra"]?.model).toBe("gpt-6.3-astra");
+    expect(byId["pro-astra"]?.published).toBe(true);
+    expect(byId["pro-astra"]?.model).toBe("gpt-6.3-astra");
     expect(byId["sol"]?.model).toBe("gpt-6.1-sol");
     expect(byId["plus-luna"]?.model).toBe("gpt-6-luna");
     expect(byId["plus-luna"]?.published).toBe(true);
@@ -327,10 +383,12 @@ describe("authz", () => {
     expect(body.unpublished_presets).toContain("gemini-3.8-flash");
     expect(body.unpublished_presets).toContain("opus-5-5");
     expect(body.unpublished_presets).toContain("sonnet-5-5");
+    expect(body.unpublished_presets).toContain("sonnet-5-6");
+    expect(body.unpublished_presets).not.toContain("anthropic-sonnet-5-6");
     expect(body.unpublished_presets).toContain("gemini-4-pro");
     expect(body.unpublished_presets).toContain("gemini-4-flash");
-    expect(body.unpublished_presets).toContain("plus-astra");
-    expect(body.unpublished_presets).toContain("pro-astra");
+    expect(body.unpublished_presets).not.toContain("plus-astra");
+    expect(body.unpublished_presets).not.toContain("pro-astra");
     expect(body.unpublished_presets).not.toContain("sol");
     expect(body.unpublished_presets).not.toContain("plus-luna");
     expect(body.unpublished_presets).not.toContain("max-opus-5-5");
@@ -385,11 +443,14 @@ describe("authz", () => {
       "anthropic-auto",
       "anthropic-haiku-5-5",
       "anthropic-sonnet-5-5",
+      "anthropic-sonnet-5-6",
       "anthropic-opus-5-5",
+      "anthropic-fable-5-2",
       "anthropic-opus-5-6",
       "anthropic-fable-5-5",
       "anthropic-workspace-haiku-5-5",
       "anthropic-workspace-sonnet-5-5",
+      "anthropic-workspace-sonnet-5-6",
       "anthropic-workspace-opus-5-5",
       "anthropic-workspace-opus-5-6",
       "anthropic-workspace-fable-5-5",
@@ -580,6 +641,37 @@ describe("authz", () => {
   });
 });
 
+// Decision record #204: the server list's tiles show the effort and the
+// subagent mode beside the model, so the list answers with the saved values.
+test("the guild list carries the saved effort, the subagent mode and Jev", async () => {
+  const { app } = await setup();
+  const saved = await app.handle(
+    req("/api/guilds/g1/settings", {
+      cookie: "sess-admin",
+      method: "PATCH",
+      body: JSON.stringify({
+        effort: "low",
+        // Multi-Agent is stored as three switches; the list names the one mode.
+        subagent_enabled: true,
+        ultra_mode: true,
+        multi_agent: true,
+        jev_enabled: false,
+      }),
+    }),
+  );
+  expect(saved.status).toBe(200);
+  const { guilds } = (await (
+    await app.handle(req("/api/guilds", { cookie: "sess-free" }))
+  ).json()) as { guilds: Record<string, unknown>[] };
+  expect(guilds).toHaveLength(1);
+  expect(guilds[0]).toMatchObject({
+    id: "g1",
+    effort: "low",
+    subagent_mode: "multi",
+    jev_enabled: false,
+  });
+});
+
 // Decision record #76: Anthropic Workspace offers the models `anthropic` has
 // under a provider of its own. Its presets ship unpublished.
 describe("anthropic workspace", () => {
@@ -607,8 +699,14 @@ describe("anthropic workspace", () => {
         icon: null,
         preset: "gpt-6-luna",
         provider: "codex_plus",
+        // The saved values the server list's tiles read (#204).
+        effort: "max",
+        subagent_mode: "on",
+        jev_enabled: true,
         bot_disabled: false,
         member: true,
+        // The hook's list carries no Discord permissions (#166).
+        can_manage: false,
       },
     ]);
 
@@ -647,8 +745,12 @@ describe("anthropic workspace", () => {
         icon: null,
         preset: "claude-haiku-5-5",
         provider: "anthropic_workspace",
+        effort: "high",
+        subagent_mode: "on",
+        jev_enabled: true,
         bot_disabled: false,
         member: true,
+        can_manage: false,
       },
     ]);
 
@@ -979,16 +1081,16 @@ describe("guild settings", () => {
       req("/api/guilds/g1/settings", {
         method: "PATCH",
         cookie: "sess-free",
-        body: JSON.stringify({ temperature: 0.2 }),
+        body: JSON.stringify({ thread_only: true }),
       }),
     );
     expect(res.status).toBe(200);
     const g1 = await store.getGuild("g1");
-    expect(g1.temperature).toBe(0.2);
+    expect(g1.thread_only).toBe(true);
     expect("fast_enabled" in g1).toBe(false);
     expect("verify_enabled" in g1).toBe(false);
     const g2 = await store.getGuild("g2");
-    expect(g2.temperature).toEqual(0.7);
+    expect(g2.thread_only).toBe(false);
   });
 
   test("internal snapshot PUT leaves personal overrides alone", async () => {
@@ -1884,12 +1986,12 @@ test("initial settings reads save concrete defaults once and reset never restore
   expect((await store.allGuilds())["new-guild"]).toEqual(guild);
   expect((await store.allUserOverrides())["new-user"]).toEqual(user);
   const version = await store.version();
-  store.defaults.temperature = 1.2;
+  store.defaults.thread_only = true;
   store.defaults.jev_enabled = false;
   expect(await store.getGuild("new-guild")).toEqual(guild);
   expect(await store.getUserOverride("new-user")).toEqual(user);
   expect(await store.version()).toBe(version);
-  expect((await store.getGuild("another-guild")).temperature).toBe(1.2);
+  expect((await store.getGuild("another-guild")).thread_only).toBe(true);
   expect((await store.getUserOverride("another-user")).jev_enabled).toBeNull();
 });
 
@@ -2056,7 +2158,7 @@ test("Multi-Agent role overrides merge per role and enforce plan and visibility 
     ).toBe(403);
     const hidden = await patch({
       multi_agent_roles: {
-        reviewer: { model: { mode: "fixed", preset: "plus-astra" } },
+        reviewer: { model: { mode: "fixed", preset: "gemini-4-pro" } },
       },
     });
     expect(hidden.status).toBe(403);

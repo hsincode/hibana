@@ -330,6 +330,15 @@
   color: var(--text-3);
   font-size: 13px;
 }
+.guild-status {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+}
+.page-head > .alert {
+  margin-top: 10px;
+}
 .switcher {
   position: relative;
   flex: none;

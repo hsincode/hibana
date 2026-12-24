@@ -62,6 +62,11 @@ export function clearApiCache(): void {
   inflight.clear();
 }
 
+/** 1 つのパスだけ読み直させる（サーバーを止めたあとの一覧など）。 */
+export function invalidateApi(path: string): void {
+  inflight.delete(path);
+}
+
 export type Me = {
   id: string;
   username: string;
@@ -74,6 +79,8 @@ export type Me = {
   can_view_usage?: boolean;
   /** 全体の設定を変えられるか（#161。Moderator 以上）。旧 API は返さない。 */
   can_manage_app_settings?: boolean;
+  /** サーバーの停止と利用停止を操作できるか（#64。Moderator 以上）。旧 API は返さない。 */
+  can_moderate?: boolean;
 };
 
 export type GuildSummary = {
@@ -96,6 +103,10 @@ export type GuildSummary = {
   effort?: string | null;
   subagent_mode?: SubagentMode;
   jev_enabled?: boolean | null;
+  /** このサーバーで bot を止めているか（#64）。 */
+  bot_disabled?: boolean;
+  /** 自分が参加しているか。Moderator 以上には、参加していないサーバーも返る。 */
+  member?: boolean;
 };
 
 export type Artifact = {
@@ -142,6 +153,8 @@ export type Catalog = {
 
 /** サーバーの設定。全サーバーと DM で 1 つの設定（#161）は AppSettings。 */
 export type GuildSettings = Record<string, unknown> & {
+  /** このサーバーで bot を止めているか。変えられるのは Moderator 以上（#64）。 */
+  bot_disabled?: boolean;
   mcp_enabled?: boolean | null;
   selection?: {
     provider?: string;

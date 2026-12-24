@@ -14,6 +14,7 @@ import {
 import {
   Alert,
   Avatar,
+  Badge,
   Empty,
   Icon,
   ProviderTile,
@@ -192,7 +193,14 @@ export function GuildList() {
             )}
           </span>
         </span>
-        {g.can_manage === false && <span className="tag">見るだけ</span>}
+        {(g.bot_disabled || g.member === false || g.can_manage === false) && (
+          <span className="marks">
+            {g.bot_disabled && <Badge tone="danger">停止中</Badge>}
+            {/* Moderator 以上には、参加していないサーバーも並ぶ（#64）。 */}
+            {g.member === false && <span className="tag">参加していない</span>}
+            {g.can_manage === false && <span className="tag">見るだけ</span>}
+          </span>
+        )}
       </Link>
     );
   };

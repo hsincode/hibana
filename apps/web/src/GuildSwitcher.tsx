@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useMatch, useNavigate } from "react-router-dom";
 import type { GuildSummary } from "./api";
 import { GUILD_PAGES, guildPath } from "./nav";
-import { Avatar, Icon, cdnUrl } from "./ui";
+import { Avatar, Badge, Icon, cdnUrl } from "./ui";
 
 /**
  * サーバーの切替。サーバーの見出しの右に置く。名前か ID で絞り込み、同じページのまま別のサーバーへ移る。
@@ -159,10 +159,15 @@ export function GuildSwitcher({
                   name={g.name}
                 />
                 <span className="grow">{g.name}</span>
-                {g.id === currentId && (
+                {(g.bot_disabled || g.id === currentId) && (
                   <span className="end">
-                    <Icon.check size={14} />
-                    <span className="sr">今のサーバー</span>
+                    {g.bot_disabled && <Badge tone="danger">停止中</Badge>}
+                    {g.id === currentId && (
+                      <>
+                        <Icon.check size={14} />
+                        <span className="sr">今のサーバー</span>
+                      </>
+                    )}
                   </span>
                 )}
               </button>

@@ -2855,3 +2855,585 @@ test("those who manage the server get the same pages enabled", async ({
     page.getByRole("button", { name: "永久化", exact: true }),
   ).toBeEnabled();
 });
+
+/* ============================================================
+   Stopping the bot for a server, blocking users, and the marks in the
+   server list (#64).
+   ============================================================ */
+
+/** The account the other tests use has no moderation rights; these tests need one that does. */
+async function mockModerator(page: Page, me: Record<string, unknown> = {}) {
+  const writes = await mockApi(page, true);
+  await page.route("**/api/me", (route) =>
+    route.fulfill({
+      json: {
+        id: "1",
+        username: "xuanling",
+        avatar: null,
+        role: "moderator",
+        can_manage_users: true,
+        can_moderate: true,
+        ...me,
+      },
+    }),
+  );
+  return writes;
+}
+
+test("servers that are stopped, or that the account has not joined, are marked", async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.route("**/api/guilds", (route) =>
+    route.fulfill({
+      json: {
+        guilds: [
+          { ...guilds[0], bot_disabled: true, member: true },
+          { ...guilds[1], bot_disabled: false, member: false },
+          { ...guilds[2], bot_disabled: false, member: true },
+        ],
+      },
+    }),
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const card = (name: string) =>
+    page.locator(".guild-card").filter({ hasText: name });
+  await expect(card("Design workspace")).toContainText("停止中");
+  await expect(card("Design workspace")).not.toContainText("参加していない");
+  await expect(card("開発コミュニティ")).toContainText("参加していない");
+  await expect(card("開発コミュニティ")).not.toContainText("停止中");
+  await expect(card("Research lab")).not.toContainText(/停止中|参加していない/);
+  // The same state shows where servers are switched and searched.
+  await page.goto("/g/200");
+  await page.getByRole("button", { name: /^サーバーを切り替える/ }).click();
+  await expect(
+    page.getByRole("option", { name: /Design workspace/ }),
+  ).toContainText("停止中");
+  await expect(
+    page.getByRole("option", { name: /Research lab/ }),
+  ).not.toContainText("停止中");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+k");
+  await expect(
+    page
+      .getByRole("dialog", { name: "コマンドパレット" })
+      .getByRole("option", { name: /^Design workspace/ }),
+  ).toContainText("停止中");
+});
+
+test("a moderator stops and resumes the bot for a server, after confirming", async ({
+  page,
+}) => {
+  const writes = await mockModerator(page);
+  let listReads = 0;
+  page.on("request", (request) => {
+    if (
+      request.method() === "GET" &&
+      new URL(request.url()).pathname === "/api/guilds"
+    )
+      listReads += 1;
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/g/100");
+  const pill = page.locator(".guild-status .badge");
+  const status = page.locator(".topbar").getByRole("status");
+  const stopWrites = () =>
+    writes
+      .filter((w) => "bot_disabled" in w.body)
+      .map((w) => w.body.bot_disabled);
+  await expect(pill).toHaveText("有効");
+
+  const menu = page.getByRole("button", { name: "サーバーの操作" });
+  await menu.click();
+  await page
+    .getByRole("menuitem", { name: "このサーバーで bot を止める" })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "このサーバーで bot を止める",
+  });
+  await expect(dialog).toContainText("Design workspace");
+  // Nothing is sent until the dialog is confirmed.
+  await dialog.getByRole("button", { name: "キャンセル" }).click();
+  await expect(dialog).toBeHidden();
+  expect(stopWrites()).toEqual([]);
+  await expect(pill).toHaveText("有効");
+
+  const readsBefore = listReads;
+  await menu.click();
+  await page
+    .getByRole("menuitem", { name: "このサーバーで bot を止める" })
+    .click();
+  await dialog.getByRole("button", { name: "止める", exact: true }).click();
+  await expect.poll(stopWrites).toEqual([true]);
+  await expect(pill).toHaveText("停止中");
+  await expect(status).toContainText("保存済み");
+  const notice = page
+    .getByRole("note")
+    .filter({ hasText: "このサーバーでは bot を止めています" });
+  await expect(notice).toBeVisible();
+  // The server list is read again so the switcher and the list show 停止中 too.
+  await expect.poll(() => listReads).toBeGreaterThan(readsBefore);
+  // The page behind the closed dialog and menu stays usable.
+  await expect(page.locator("body")).not.toHaveCSS("pointer-events", "none");
+  // The state is part of the server, not of one page.
+  await page
+    .getByRole("navigation", { name: "サーバーのページ" })
+    .getByRole("link", { name: "ツールと挙動" })
+    .click();
+  await expect(pill).toHaveText("停止中");
+  await expect(notice).toBeVisible();
+
+  await notice.getByRole("button", { name: "再開する" }).click();
+  const resume = page.getByRole("dialog", { name: "bot を再開する" });
+  await resume.getByRole("button", { name: "再開する" }).click();
+  await expect.poll(stopWrites).toEqual([true, false]);
+  await expect(pill).toHaveText("有効");
+  await expect(notice).toHaveCount(0);
+  await page.reload();
+  await expect(pill).toHaveText("有効");
+});
+
+test("a member sees whether the bot is stopped but is not offered the switch; a refusal puts the state back", async ({
+  page,
+}) => {
+  // The default account can open the server but has no moderation rights.
+  const writes = await mockApi(page, true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/g/100");
+  const pill = page.locator(".guild-status .badge");
+  await expect(pill).toHaveText("有効");
+  await expect(
+    page.getByRole("button", { name: "サーバーの操作" }),
+  ).toHaveCount(0);
+
+  // Should the API refuse a moderator's request after all, the page returns to what is saved.
+  await page.route("**/api/me", (route) =>
+    route.fulfill({
+      json: {
+        id: "1",
+        username: "xuanling",
+        avatar: null,
+        role: "moderator",
+        can_manage_users: true,
+        can_moderate: true,
+      },
+    }),
+  );
+  await page.route("**/api/guilds/100/settings", (route) =>
+    route.request().method() === "PATCH" &&
+    "bot_disabled" in route.request().postDataJSON()
+      ? route.fulfill({
+          status: 403,
+          json: {
+            error:
+              "only a moderator or administrator can stop or resume the bot for a server",
+          },
+        })
+      : route.fallback(),
+  );
+  await page.reload();
+  await page.getByRole("button", { name: "サーバーの操作" }).click();
+  await page
+    .getByRole("menuitem", { name: "このサーバーで bot を止める" })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "止める", exact: true })
+    .click();
+  await expect(page.locator(".topbar").getByRole("status")).toHaveText(
+    "保存に失敗",
+  );
+  await expect(pill).toHaveText("有効");
+  await expect(page.locator(".toast.is-danger")).toContainText(
+    "only a moderator or administrator",
+  );
+  await expect(page.getByRole("note")).toHaveCount(0);
+  expect(writes.some((w) => "bot_disabled" in w.body)).toBe(false);
+});
+
+test("a moderator blocks a user from the list or by Discord ID, and lifts the block", async ({
+  page,
+}) => {
+  await mockModerator(page);
+  const blocked: {
+    discord_id: string;
+    username: string | null;
+    reason: string | null;
+    blocked_by: string;
+    blocked_at: number;
+  }[] = [];
+  const users = [
+    { discord_id: "1", username: "xuanling", role: "moderator" },
+    { discord_id: "2", username: "workspace-member", role: "user" },
+    { discord_id: "3", username: "owner", role: "administrator" },
+  ];
+  const calls: string[] = [];
+  await page.route("**/api/users", (route) =>
+    route.fulfill({
+      json: {
+        users: users.map((u) => ({
+          ...u,
+          blocked: blocked.some((b) => b.discord_id === u.discord_id),
+        })),
+        assignable: ["user", "premium"],
+      },
+    }),
+  );
+  await page.route("**/api/blocked", async (route) => {
+    const request = route.request();
+    if (request.method() === "POST") {
+      const body = request.postDataJSON() as {
+        discord_id: string;
+        reason: string | null;
+      };
+      calls.push(`POST ${JSON.stringify(body)}`);
+      blocked.unshift({
+        discord_id: body.discord_id,
+        reason: body.reason,
+        blocked_by: "1",
+        blocked_at: Date.parse("2026-10-09T03:00:00Z"),
+        username:
+          users.find((u) => u.discord_id === body.discord_id)?.username ?? null,
+      });
+      return route.fulfill({ json: { ok: true, discord_id: body.discord_id } });
+    }
+    return route.fulfill({ json: { blocked } });
+  });
+  await page.route("**/api/blocked/*", async (route) => {
+    const id = new URL(route.request().url()).pathname.split("/").pop()!;
+    calls.push(`${route.request().method()} ${id}`);
+    blocked.splice(
+      blocked.findIndex((b) => b.discord_id === id),
+      1,
+    );
+    await route.fulfill({ json: { ok: true, discord_id: id } });
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/users");
+  const section = page.getByRole("region", { name: "利用停止" });
+  await expect(
+    section.getByText("利用停止中のユーザーはいません。"),
+  ).toBeVisible();
+  const row = (name: string) =>
+    page.locator("tbody tr").filter({ hasText: name }).first();
+  // Only someone with a weaker role can be blocked: not oneself, not an administrator.
+  await expect(row("xuanling").getByRole("button")).toHaveCount(0);
+  await expect(
+    row("owner").getByRole("button", { name: /利用を停止/ }),
+  ).toHaveCount(0);
+
+  // From the list, with a reason.
+  await page
+    .getByRole("button", { name: "workspace-member の利用を停止" })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "利用を停止" });
+  await expect(dialog).toContainText("workspace-member");
+  await dialog.getByRole("textbox", { name: "理由（任意）" }).fill("荒らし");
+  await dialog.getByRole("button", { name: "利用を停止" }).click();
+  await expect(dialog).toBeHidden();
+  expect(calls).toEqual(['POST {"discord_id":"2","reason":"荒らし"}']);
+  await expect(row("workspace-member")).toContainText("利用停止");
+  const listed = section.locator("tbody tr");
+  await expect(listed).toHaveCount(1);
+  await expect(listed).toContainText("workspace-member");
+  await expect(listed).toContainText("荒らし");
+  // Who stopped them is shown by name when the list knows the ID.
+  await expect(listed).toContainText("xuanling");
+
+  // Lifting it, from the list of blocks.
+  await section
+    .getByRole("button", { name: "workspace-member の停止を解除" })
+    .click();
+  await expect(listed).toHaveCount(0);
+  expect(calls.at(-1)).toBe("DELETE 2");
+  await expect(row("workspace-member")).not.toContainText("利用停止");
+
+  // By ID: what the bot cannot match is refused before anything is sent.
+  const id = section.getByRole("textbox", { name: "Discord の ID" });
+  const byId = section.getByRole("button", { name: "この ID の利用を停止…" });
+  await expect(byId).toBeDisabled();
+  await id.fill("workspace-member");
+  await byId.click();
+  await expect(section.getByRole("alert")).toContainText("数字 5〜25 桁");
+  await id.fill("1");
+  await byId.click();
+  await expect(section.getByRole("alert")).toContainText("数字 5〜25 桁");
+  await expect(dialog).toBeHidden();
+  // A valid ID that is not in the list: the dialog says it cannot tell whose it is.
+  await id.fill("987654321012345678");
+  await byId.click();
+  await expect(dialog).toContainText("987654321012345678");
+  await expect(dialog).toContainText("誰のものかをここでは確かめられません");
+  await dialog.getByRole("button", { name: "利用を停止" }).click();
+  await expect(listed).toHaveCount(1);
+  expect(calls.at(-1)).toBe(
+    'POST {"discord_id":"987654321012345678","reason":null}',
+  );
+  await expect(listed).toContainText("（名前は分かりません）");
+  await expect(id).toHaveValue("");
+  // The same ID again is caught here rather than sent twice.
+  await id.fill("987654321012345678");
+  await byId.click();
+  await expect(section.getByRole("alert")).toContainText(
+    "すでに利用を停止しています",
+  );
+  expect(calls).toHaveLength(3);
+});
+
+test("blocking oneself by ID is refused, and accounts without moderation rights are not offered blocks", async ({
+  page,
+}) => {
+  await mockModerator(page, { id: "100000000000000001" });
+  await page.route("**/api/blocked", (route) =>
+    route.fulfill({ json: { blocked: [] } }),
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/users");
+  const section = page.getByRole("region", { name: "利用停止" });
+  await section
+    .getByRole("textbox", { name: "Discord の ID" })
+    .fill("100000000000000001");
+  await section.getByRole("button", { name: "この ID の利用を停止…" }).click();
+  await expect(section.getByRole("alert")).toContainText(
+    "自分自身は止められません",
+  );
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // An account that manages users but may not moderate (or an older API that does not say).
+  await page.unroute("**/api/me");
+  await page.route("**/api/me", (route) =>
+    route.fulfill({
+      json: {
+        id: "1",
+        username: "xuanling",
+        avatar: null,
+        role: "premium",
+        can_manage_users: true,
+      },
+    }),
+  );
+  const moderationRequests: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path === "/api/blocked") moderationRequests.push(path);
+  });
+  await page.goto("/users");
+  await expect(
+    page.getByRole("heading", { name: "ユーザー", level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByRole("region", { name: "利用停止" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /利用を停止/ })).toHaveCount(0);
+  expect(moderationRequests).toEqual([]);
+});
+
+test("a block on oneself, or on an equal or stronger role, is listed without the control to lift it", async ({
+  page,
+}) => {
+  // The API checks the role when a block is placed but not when it is lifted, so the page applies the same rule to both.
+  await mockModerator(page, { id: "100000000000000001" });
+  const calls: string[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() !== "GET" &&
+      new URL(request.url()).pathname.startsWith("/api/blocked")
+    )
+      calls.push(request.method());
+  });
+  const at = Date.parse("2026-10-09T03:00:00Z");
+  await page.route("**/api/users", (route) =>
+    route.fulfill({
+      json: {
+        users: [
+          {
+            discord_id: "100000000000000001",
+            username: "xuanling",
+            role: "moderator",
+            blocked: true,
+          },
+          {
+            discord_id: "100000000000000002",
+            username: "peer-moderator",
+            role: "moderator",
+            blocked: true,
+          },
+          {
+            discord_id: "100000000000000003",
+            username: "workspace-member",
+            role: "free",
+            blocked: true,
+          },
+          {
+            discord_id: "100000000000000004",
+            username: "owner",
+            role: "administrator",
+            blocked: false,
+          },
+        ],
+        assignable: ["premium", "standard", "free"],
+      },
+    }),
+  );
+  await page.route("**/api/blocked", (route) =>
+    route.fulfill({
+      json: {
+        blocked: [
+          {
+            discord_id: "100000000000000001",
+            username: "xuanling",
+            reason: null,
+            blocked_by: "100000000000000004",
+            blocked_at: at,
+          },
+          {
+            discord_id: "100000000000000002",
+            username: "peer-moderator",
+            reason: null,
+            blocked_by: "100000000000000004",
+            blocked_at: at,
+          },
+          {
+            discord_id: "100000000000000003",
+            username: "workspace-member",
+            reason: null,
+            blocked_by: "100000000000000001",
+            blocked_at: at,
+          },
+          {
+            discord_id: "987654321012345678",
+            username: null,
+            reason: null,
+            blocked_by: "100000000000000001",
+            blocked_at: at,
+          },
+        ],
+      },
+    }),
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/users");
+  const section = page.getByRole("region", { name: "利用停止" });
+  const listed = section.locator("tbody tr");
+  await expect(listed).toHaveCount(4);
+  // Offered for a weaker role and for an ID with no known role; not for oneself or a fellow moderator.
+  await expect(
+    listed
+      .filter({ hasText: "workspace-member" })
+      .getByRole("button", { name: "workspace-member の停止を解除" }),
+  ).toBeVisible();
+  await expect(
+    listed
+      .filter({ hasText: "987654321012345678" })
+      .getByRole("button", { name: "987654321012345678 の停止を解除" }),
+  ).toBeVisible();
+  await expect(
+    listed.filter({ hasText: "xuanling" }).first().getByRole("button"),
+  ).toHaveCount(0);
+  await expect(
+    listed.filter({ hasText: "peer-moderator" }).getByRole("button"),
+  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /の停止を解除$/ })).toHaveCount(
+    3,
+  );
+  await expect(
+    page.getByRole("button", {
+      name: /(xuanling|peer-moderator|owner) の(利用を停止|停止を解除)/,
+    }),
+  ).toHaveCount(0);
+
+  // By ID, someone the list shows to be of an equal or stronger role is refused before anything is sent.
+  const id = section.getByRole("textbox", { name: "Discord の ID" });
+  await id.fill("100000000000000004");
+  await section.getByRole("button", { name: "この ID の利用を停止…" }).click();
+  await expect(section.getByRole("alert")).toContainText(
+    "自分と同格以上のロールの相手は止められません",
+  );
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(calls).toEqual([]);
+});
+
+test("the stop controls and the block list fit narrow screens and stay inside the page", async ({
+  page,
+}) => {
+  await mockModerator(page);
+  await page.route("**/api/guilds", (route) =>
+    route.fulfill({
+      json: {
+        guilds: guilds.map((g) => ({
+          ...g,
+          bot_disabled: true,
+          member: false,
+          can_manage: true,
+        })),
+      },
+    }),
+  );
+  await page.route("**/api/guilds/100/settings", (route) =>
+    route.fulfill({
+      json: { settings: { ...emptyGuild(), bot_disabled: true } },
+    }),
+  );
+  await page.route("**/api/users", (route) =>
+    route.fulfill({
+      json: {
+        users: [
+          {
+            discord_id: "2",
+            username: "workspace-member",
+            role: "free",
+            blocked: false,
+            can_edit_settings: true,
+          },
+        ],
+        assignable: ["premium", "free"],
+      },
+    }),
+  );
+  await page.route("**/api/blocked", (route) =>
+    route.fulfill({
+      json: {
+        blocked: [
+          {
+            discord_id: "987654321012345678",
+            username: null,
+            reason: "同じ依頼を短い間隔で繰り返したため".repeat(6),
+            blocked_by: "1",
+            blocked_at: Date.parse("2026-10-08T11:20:00Z"),
+          },
+        ],
+      },
+    }),
+  );
+  for (const width of [1440, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const [path, ready] of [
+      ["/", page.locator(".guild-card").first()],
+      ["/g/100", page.getByRole("note")],
+      [
+        "/users",
+        page.getByRole("button", { name: "987654321012345678 の停止を解除" }),
+      ],
+    ] as const) {
+      await page.goto(path);
+      await expect(ready).toBeVisible();
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        `${path} at ${width}px`,
+      ).toBe(true);
+      // A table scrolls inside its own box, so its buttons are measured too.
+      for (const button of await page
+        .locator("main button:visible, main a.btn:visible")
+        .all()) {
+        if (await button.evaluate((el) => !!el.closest(".guild-tabs")))
+          continue;
+        const box = (await button.boundingBox())!;
+        expect(
+          box.x + box.width,
+          `${await button.innerText()} on ${path} at ${width}px`,
+        ).toBeLessThanOrEqual(width);
+      }
+    }
+  }
+});

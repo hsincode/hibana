@@ -522,7 +522,21 @@ kbd {
   margin-top: 4px;
 }
 .alert > span {
+  flex: 1;
   min-width: 0;
+}
+.alert > .btn {
+  flex: none;
+}
+/* 誤りではない知らせ（Notice） */
+.alert.is-info {
+  align-items: center;
+  border-color: var(--border-strong);
+  background: var(--surface);
+}
+.alert.is-info .ic {
+  color: var(--accent);
+  margin-top: 0;
 }
 .skeleton {
   display: block;

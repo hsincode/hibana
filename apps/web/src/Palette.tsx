@@ -73,7 +73,7 @@ export function Palette({
         group: "サーバー",
         icon: <Icon.server />,
         label: g.name,
-        where: g.id === currentId ? "今のサーバー" : `ID ${g.id}`,
+        where: `${g.id === currentId ? "今のサーバー" : `ID ${g.id}`}${g.bot_disabled ? " · 停止中" : ""}`,
         to: guildPath(g.id),
       });
     }

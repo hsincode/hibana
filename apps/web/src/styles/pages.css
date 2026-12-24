@@ -160,8 +160,37 @@
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-.guild-card .tag {
+/* 「停止中」「参加していない」「見るだけ」。重なったら縦に積み、名前の幅を残す */
+.guild-card .marks {
   flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+/* ID を指定する利用停止（ユーザーのページ） */
+.block-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+.block-form .field {
+  flex: 0 1 260px;
+}
+.block-form ~ .table-wrap,
+.block-form ~ .muted {
+  margin-top: 16px;
+}
+/* ユーザーの行の操作。狭い幅では表が縦積みになるので、幅を決めない */
+@media (min-width: 761px) {
+  .user-actions {
+    width: 300px;
+  }
+  .user-actions.is-wide {
+    width: 420px;
+  }
 }
 
 /* 予算のカード（利用料を見られる人だけ） */

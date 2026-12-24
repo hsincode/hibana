@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import {
   Link,
   NavLink,
@@ -6,6 +6,7 @@ import {
   useLocation,
   useParams,
 } from "react-router-dom";
+import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import {
   api,
   apiCached,
@@ -27,17 +28,28 @@ import {
   isTextModelPreset,
 } from "@hibana/shared/settings";
 import { GUILD_PAGES, LEGACY_SECTION_PAGE, guildPath } from "./nav";
-import { Row, SaveMarksContext, useReportSave, useRowTarget } from "./save";
+import {
+  Row,
+  RowMark,
+  SaveMarksContext,
+  useReportSave,
+  useRowTarget,
+} from "./save";
 import { ContextSection, useOptimisticPatch, type PatchFn } from "./settings";
+import { ReloadGuildsContext } from "./Shell";
 import { SkillManager } from "./Skills";
 import { FALLBACK_TRIGGERS, TriggerEditor } from "./Triggers";
 import {
   Alert,
   Avatar,
+  Badge,
   BoolSeg,
   Effective,
   Empty,
+  Icon,
   ManageNote,
+  Modal,
+  Notice,
   Section,
   Skeleton,
   ToastArea,
@@ -150,6 +162,30 @@ export function GuildPage() {
   useHashScroll(ready && !!page);
   useRowTarget(ready && !!page);
 
+  // サーバー単位の停止（#64）。状態は誰にでも見せ、操作は Moderator 以上にだけ出す
+  // （API も、それ以外の人の変更を断る）。設定を読むまでは、一覧が返した値で出しておく。
+  const stopped = settings?.bot_disabled ?? guild?.bot_disabled;
+  const canStop = me?.can_moderate === true && !!settings;
+  // 確認のダイアログは、開いた時点の向きを持つ。開いている間に状態が変わっても、書いてある操作だけを送る。
+  const [asking, setAsking] = useState<"stop" | "resume" | null>(null);
+  useEffect(() => setAsking(null), [id]);
+  const reloadGuilds = useContext(ReloadGuildsContext);
+  const botMark = marks.marks["g-bot"];
+  useEffect(() => {
+    if (botMark !== "saved") return;
+    // 保存できたら、一覧を読み直して、切替・パレット・サーバー一覧の「停止中」を追いつかせる。
+    reloadGuilds();
+    let active = true;
+    apiCached<{ guilds: GuildSummary[] }>("/api/guilds")
+      .then((r) => {
+        if (active) setGuilds(r.guilds);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [botMark, reloadGuilds]);
+
   if (!id) return <Navigate to="/" replace />;
   // 1 ページだった頃の節へのリンクは、分かれた先のページへ送る。
   const legacy =
@@ -199,6 +235,48 @@ export function GuildPage() {
                 サーバー設定 · <span className="mono">{id}</span>
               </p>
             </div>
+            {stopped !== undefined && (
+              <div className="guild-status">
+                {/* 「有効」は設定の状態。bot のプロセスが動いているかどうかは、ここからは分からない。 */}
+                <Badge tone={stopped ? "danger" : "ok"}>
+                  {stopped ? "停止中" : "有効"}
+                </Badge>
+                {canStop && (
+                  // modal にしない: メニューから確認のダイアログを開くとき、フォーカスの取り合いにならないようにする。
+                  <Dropdown.Root modal={false}>
+                    <Dropdown.Trigger
+                      className="icon-btn bordered"
+                      aria-label="サーバーの操作"
+                    >
+                      <Icon.more size={18} />
+                    </Dropdown.Trigger>
+                    <Dropdown.Portal>
+                      <Dropdown.Content
+                        className="pop"
+                        align="end"
+                        sideOffset={6}
+                        collisionPadding={8}
+                      >
+                        <Dropdown.Item
+                          className={`pop-item${stopped ? "" : " is-danger"}`}
+                          onSelect={() =>
+                            setAsking(stopped ? "resume" : "stop")
+                          }
+                        >
+                          <Icon.power />
+                          <span className="grow">
+                            {stopped
+                              ? "bot を再開する"
+                              : "このサーバーで bot を止める"}
+                          </span>
+                        </Dropdown.Item>
+                      </Dropdown.Content>
+                    </Dropdown.Portal>
+                  </Dropdown.Root>
+                )}
+                <RowMark k="g-bot" />
+              </div>
+            )}
             {guilds.length > 1 && (
               <GuildSwitcher
                 guilds={guilds}
@@ -215,6 +293,24 @@ export function GuildPage() {
               </NavLink>
             ))}
           </nav>
+          {stopped && (
+            <Notice
+              action={
+                canStop && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setAsking("resume")}
+                  >
+                    再開する
+                  </button>
+                )
+              }
+            >
+              このサーバーでは bot
+              を止めています。設定は変えられますが、メッセージと通話に応答せず、定時アクションも動きません。
+            </Notice>
+          )}
         </header>
 
         {needsSettings && err && !ready && <Alert>{err}</Alert>}
@@ -288,6 +384,48 @@ export function GuildPage() {
         {page.path === "data" && (
           <GuildData key={id} guildId={id} push={push} />
         )}
+
+        <Modal
+          open={asking !== null}
+          onClose={() => setAsking(null)}
+          title={
+            asking === "resume"
+              ? "bot を再開する"
+              : "このサーバーで bot を止める"
+          }
+          size="narrow"
+        >
+          <p>
+            <strong>{guild?.name ?? id}</strong> の bot を
+            {asking === "resume" ? "再開します。" : "止めます。"}
+          </p>
+          <p className="muted">
+            {asking === "resume"
+              ? "このサーバーのメッセージと通話に、また応答するようになります。定時アクションも動きます。"
+              : "メッセージと通話に応答しなくなり、定時アクションも動きません。設定は消えません。"}
+          </p>
+          <div className="modal-foot">
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setAsking(null)}
+            >
+              キャンセル
+            </button>
+            <button
+              type="button"
+              className={
+                asking === "resume" ? "btn btn-primary" : "btn btn-danger"
+              }
+              onClick={() => {
+                setAsking(null);
+                patch({ bot_disabled: asking === "stop" }, "g-bot");
+              }}
+            >
+              {asking === "resume" ? "再開する" : "止める"}
+            </button>
+          </div>
+        </Modal>
 
         <ToastArea toasts={toasts} />
       </div>

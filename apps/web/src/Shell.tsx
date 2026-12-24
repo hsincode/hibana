@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   Link,
   NavLink,
@@ -11,6 +18,7 @@ import {
   api,
   apiCached,
   clearApiCache,
+  invalidateApi,
   type GuildSummary,
   type Me,
 } from "./api";
@@ -27,6 +35,12 @@ import { Avatar, Badge, Icon, ToastArea, cdnUrl, useToasts } from "./ui";
    ============================================================ */
 
 const LAST_GUILD_KEY = "hibana-guild";
+
+/**
+ * サーバーの一覧を読み直す。サーバーを止めた・再開したあとに呼ぶと、
+ * コマンドパレットの「停止中」が追いつく（#64）。
+ */
+export const ReloadGuildsContext = createContext<() => void>(() => {});
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 
 function readLastGuild(): string | null {
@@ -84,11 +98,16 @@ export function Shell({
   const main = useRef<HTMLElement>(null);
   const current = useCurrentGuild(guilds);
 
-  useEffect(() => {
+  const loadGuilds = useCallback(() => {
     apiCached<{ guilds: GuildSummary[] }>("/api/guilds")
       .then((r) => setGuilds(r.guilds))
       .catch(() => undefined);
   }, []);
+  useEffect(loadGuilds, [loadGuilds]);
+  const reloadGuilds = useCallback(() => {
+    invalidateApi("/api/guilds");
+    loadGuilds();
+  }, [loadGuilds]);
 
   /* ---------- コマンドパレット ---------- */
   useEffect(() => {
@@ -248,7 +267,9 @@ export function Shell({
         </header>
 
         <main ref={main} id="main-content" className="main" tabIndex={-1}>
-          {children}
+          <ReloadGuildsContext.Provider value={reloadGuilds}>
+            {children}
+          </ReloadGuildsContext.Provider>
         </main>
 
         <Palette

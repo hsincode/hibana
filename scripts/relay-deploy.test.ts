@@ -6,7 +6,7 @@ import { join } from "node:path";
 const SHA = "a".repeat(40);
 const ID = "20261224T140023-fad89e";
 
-let server: ReturnType<typeof Bun.listen> | null = null;
+let server: Bun.TCPSocketListener<undefined> | null = null;
 let dir = "";
 afterEach(async () => {
   server?.stop(true);
@@ -27,7 +27,7 @@ async function deploy(posts: ([status: number, body: unknown] | null)[]) {
   await writeFile(join(dir, "sleep"), "#!/bin/sh\n");
   await chmod(join(dir, "sleep"), 0o755);
   const requests: string[] = [];
-  server = Bun.listen({
+  const relay = Bun.listen({
     hostname: "127.0.0.1",
     port: 0,
     socket: {
@@ -57,13 +57,14 @@ async function deploy(posts: ([status: number, body: unknown] | null)[]) {
       },
     },
   });
+  server = relay;
   const proc = Bun.spawn(
     ["bash", join(import.meta.dir, "relay-deploy.sh"), SHA],
     {
       env: {
         ...process.env,
         PATH: `${dir}:${process.env.PATH}`,
-        RELAY_URL: `http://127.0.0.1:${server.port}`,
+        RELAY_URL: `http://127.0.0.1:${relay.port}`,
         RELAY_TOKEN: "hbr_fixture",
         no_proxy: "127.0.0.1",
       },

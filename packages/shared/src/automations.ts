@@ -7,6 +7,8 @@ import { z } from "zod";
 
 export const AUTOMATIONS_MAX = 20;
 export const AUTOMATION_ACTIONS_MAX = 4;
+/** As many as the different reactions one message can carry on Discord. */
+export const AUTOMATION_REACTION_ROLES_MAX = 20;
 export const AUTOMATION_NAME_MAX = 100;
 export const AUTOMATION_TEXT_MAX = 2000;
 export const AUTOMATION_MATCH_MAX = 100;
@@ -131,12 +133,48 @@ const reactionFields = {
   /** Null: any emoji. */
   emoji: emoji.nullable(),
 };
+/** Refuses a second entry with the same key, at the entry's own path. */
+const unique =
+  <T>(path: string, keyOf: (item: T) => string) =>
+  (list: T[], ctx: z.RefinementCtx) => {
+    const seen = new Set<string>();
+    list.forEach((item, i) => {
+      const key = keyOf(item);
+      if (seen.has(key))
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [i, path],
+          message: `duplicate ${path}`,
+        });
+      seen.add(key);
+    });
+  };
+
 // Null: any voice channel, and then moving between two of them is neither.
 const voiceFields = { channel_id: snowflake.nullable() };
 
 export const automationTriggerSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("reaction_add"), ...reactionFields }).strict(),
   z.object({ type: z.literal("reaction_remove"), ...reactionFields }).strict(),
+  // One message to pick roles from (#236): each emoji gives its own role, so
+  // the roles are here and not among the actions.
+  z
+    .object({
+      type: z.literal("reaction_role"),
+      channel_id: snowflake,
+      message_id: snowflake,
+      roles: z
+        .array(z.object({ emoji, role_id: snowflake }).strict())
+        .min(1)
+        .max(AUTOMATION_REACTION_ROLES_MAX)
+        .superRefine(unique("emoji", (r) => emojiKey(r.emoji)))
+        // With one role behind two emojis, taking off either would take the
+        // role from a member who still has the other one on.
+        .superRefine(unique("role_id", (r) => r.role_id)),
+      /** Taking the reaction off takes the role too. */
+      remove: z.boolean(),
+    })
+    .strict(),
   z.object({ type: z.literal("member_join") }).strict(),
   z
     .object({
@@ -172,7 +210,10 @@ export type AutomationTriggerType = AutomationTrigger["type"];
 /** Whether it happens to a message, which "react" and a post to "the channel
  *  it happened in" need. */
 export const hasMessage = (type: AutomationTriggerType) =>
-  type === "reaction_add" || type === "reaction_remove" || type === "message";
+  type === "reaction_add" ||
+  type === "reaction_remove" ||
+  type === "reaction_role" ||
+  type === "message";
 
 export const automationSchema = z
   .object({
@@ -180,10 +221,18 @@ export const automationSchema = z
     name: z.string().trim().max(AUTOMATION_NAME_MAX),
     enabled: z.boolean(),
     trigger: automationTriggerSchema,
-    actions: z.array(automationActionSchema).min(1).max(AUTOMATION_ACTIONS_MAX),
+    /** Empty for "reaction_role", which says itself what is done. */
+    actions: z.array(automationActionSchema).max(AUTOMATION_ACTIONS_MAX),
   })
   .strict()
   .superRefine((automation, ctx) => {
+    const own = automation.trigger.type === "reaction_role";
+    if (own !== !automation.actions.length)
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["actions"],
+        message: own ? "this trigger takes no actions" : "no actions",
+      });
     if (hasMessage(automation.trigger.type)) return;
     automation.actions.forEach((action, i) => {
       if (
@@ -201,20 +250,24 @@ export const automationSchema = z
 export const automationsSchema = z
   .array(automationSchema)
   .max(AUTOMATIONS_MAX)
-  .superRefine((list, ctx) => {
-    const seen = new Set<string>();
-    list.forEach((a, i) => {
-      if (seen.has(a.id))
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: [i, "id"],
-          message: "duplicate id",
-        });
-      seen.add(a.id);
-    });
-  });
+  .superRefine(unique("id", (a) => a.id));
 
 export type Automation = z.infer<typeof automationSchema>;
+
+/** Every role the automation can give or take. */
+export function automationRoleIds({
+  trigger,
+  actions,
+}: Pick<Automation, "trigger" | "actions">): string[] {
+  return [
+    ...(trigger.type === "reaction_role"
+      ? trigger.roles.map((r) => r.role_id)
+      : []),
+    ...actions.flatMap((a) =>
+      a.type === "add_role" || a.type === "remove_role" ? [a.role_id] : [],
+    ),
+  ];
+}
 
 /** Stored rows that no longer parse are dropped, not served half-valid. */
 export function parseStoredAutomations(raw: unknown): Automation[] {

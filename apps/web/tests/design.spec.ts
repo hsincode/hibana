@@ -1562,6 +1562,80 @@ test("automations: a reaction role is made from a message link, and the whole li
   await expect(save).toBeDisabled();
 });
 
+test("automations: one message offers a role for each emoji (#236)", async ({
+  page,
+}) => {
+  const writes = await mockApi(page);
+  const guild = "100000000000000001";
+  await page.goto(`/g/${guild}/automations`);
+  // What a reaction added gave is carried over when the kind is changed.
+  const card = page.getByRole("listitem", { name: "通知ロール" });
+  await card.getByRole("combobox", { name: "きっかけ" }).click();
+  await page
+    .getByRole("option", { name: "リアクションでロールを選ぶ" })
+    .click();
+  const first = card.getByRole("listitem", { name: "1 組目" });
+  await expect(first.getByLabel("絵文字")).toHaveValue("🔔");
+  await expect(first.getByRole("combobox", { name: "ロール" })).toHaveText(
+    /@通知/,
+  );
+  await expect(
+    card.getByRole("button", { name: "投稿", exact: true }),
+  ).toHaveCount(0);
+
+  await card.getByRole("button", { name: "絵文字とロールの組" }).click();
+  const second = card.getByRole("listitem", { name: "2 組目" });
+  const save = page.getByRole("button", { name: "保存", exact: true });
+  await second.getByLabel("絵文字").fill("🔔");
+  await expect(page.getByRole("alert").first()).toContainText(
+    "同じ絵文字が 2 回あります",
+  );
+  await expect(save).toBeDisabled();
+  await second.getByLabel("絵文字").fill("<:ema:700000000000000001>");
+  await second.getByRole("combobox", { name: "ロール" }).click();
+  await page.getByRole("option", { name: "@古参" }).click();
+  await expect(second.getByText("bot のロールより上にある")).toBeVisible();
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      `${width}px`,
+    ).toBe(true);
+  }
+  await save.click();
+  await expect(page.getByText("保存しました")).toBeVisible();
+  const put = writes.find((w) => w.path === `/api/guilds/${guild}/automations`);
+  expect(put?.body.automations).toEqual([
+    {
+      ...automationFixture,
+      trigger: {
+        type: "reaction_role",
+        channel_id: "400000000000000001",
+        message_id: "500000000000000001",
+        roles: [
+          { emoji: "🔔", role_id: "600000000000000003" },
+          {
+            emoji: "<:ema:700000000000000001>",
+            role_id: "600000000000000002",
+          },
+        ],
+        remove: true,
+      },
+      actions: [],
+    },
+  ]);
+
+  // Back to a single reaction: the first pair becomes the action.
+  await card.getByRole("combobox", { name: "きっかけ" }).click();
+  await page.getByRole("option", { name: "リアクションを付けた" }).click();
+  await expect(card.getByLabel("絵文字", { exact: true })).toHaveValue("🔔");
+  await expect(card.getByRole("combobox", { name: "ロール" })).toHaveText(
+    /@通知/,
+  );
+});
+
 test("automations: each trigger shows its own fields, and one without a message takes no reaction", async ({
   page,
 }) => {

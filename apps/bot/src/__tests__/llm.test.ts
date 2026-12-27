@@ -632,7 +632,9 @@ test("Refuseless gets Chat Completions with only the reasoning efforts it accept
     });
   });
   // GET /v1/models (2026-10-23): GLM takes low / high / max, DeepSeek also
-  // off (or none). medium and xhigh are 400 on both.
+  // off (or none). medium and xhigh are 400 on both. On 2026-12-27: GLM 5.4
+  // and Kimi take what GLM does, Qwen also off (its entry lists medium, but
+  // a request with it is answered 400).
   for (const [model, effort, wire] of [
     ["glm-5.3-abliterated", "none", "low"],
     ["glm-5.3-abliterated", "low", "low"],
@@ -645,6 +647,16 @@ test("Refuseless gets Chat Completions with only the reasoning efforts it accept
     ["deepseek-v4.1-flash-abliterated", "max", "max"],
     ["deepseek-v4.1-flash-abliterated-fast", "none", "none"],
     ["deepseek-v4.1-flash-abliterated-fast", "medium", "high"],
+    ["glm-5.4-abliterated", "none", "low"],
+    ["glm-5.4-abliterated", "medium", "high"],
+    ["glm-5.4-abliterated", "xhigh", "max"],
+    ["kimi-k3.1-pro-abliterated", "none", "low"],
+    ["kimi-k3.1-pro-abliterated", "medium", "high"],
+    ["kimi-k3.1-pro-abliterated", "xhigh", "max"],
+    ["qwen4-35b-abliterated", "none", "none"],
+    ["qwen4-35b-abliterated", "medium", "high"],
+    ["qwen4-35b-abliterated", "xhigh", "max"],
+    ["qwen4-35b-abliterated", "max", "max"],
   ] as const) {
     await client.complete(
       { provider: "refuseless", model, effort },

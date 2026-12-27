@@ -32,6 +32,14 @@ export type CachedSnapshot = {
    * (`guild_schedules`); PUT /internal/snapshot must not replace this.
    */
   schedules: Record<string, import("@hibana/shared/schedules").Schedule[]>;
+  /**
+   * Automations per server (自動アクション, #234). Dashboard is the writer
+   * (`guild_automations`); PUT /internal/snapshot must not replace this.
+   */
+  automations: Record<
+    string,
+    import("@hibana/shared/automations").Automation[]
+  >;
   /** The settings that are one for every server and DM (#161). Dashboard and
    *  the bot's commands are the writers (`app_settings` meta). */
   app_settings: import("@hibana/shared/settings").AppSettings;

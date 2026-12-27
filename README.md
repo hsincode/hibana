@@ -30,7 +30,7 @@ bun run dev:bot  # 別ターミナル
 
 botだけなら `WEB_API_URL` を空にして起動できます。APIの `DATABASE_URL` が空の場合はメモリ保存です。本番ではPostgres接続を設定してください。botとAPIの `WEB_INTERNAL_TOKEN` は同じ値にします。
 
-Discord Developer PortalでMessage Content Intentを有効にしてください。メンバー検索にはServer Members Intent、通話にはVoice関連のBot権限も必要です。
+Discord Developer PortalでMessage Content Intentを有効にしてください。メンバー検索にはServer Members Intent、通話にはVoice関連のBot権限も必要です。自動アクション（[docs/automations.md](docs/automations.md)）でロールを変えるには、botに「ロールの管理」権限を付け、botのロールを対象のロールより上に置きます。
 
 ```sh
 make fmt                 # bun fmt で整形（プロンプトとスキルは .prettierignore で除外）

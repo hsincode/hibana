@@ -41,6 +41,46 @@ const scheduleAssets = [
   { name: "ema.png", kind: "image", size: 812345 },
   { name: "ema.wav", kind: "audio", size: 782020 },
 ];
+// 自動アクション (#234): one saved, and what Discord said the server has.
+const automationFixture = {
+  id: "a1",
+  name: "通知ロール",
+  enabled: true,
+  trigger: {
+    type: "reaction_add",
+    channel_id: "400000000000000001",
+    message_id: "500000000000000001",
+    emoji: "🔔",
+  },
+  actions: [{ type: "add_role", role_id: "600000000000000003" }],
+};
+const automationOptions = {
+  roles: [
+    {
+      id: "600000000000000001",
+      name: "モデレーター",
+      problem: "management",
+      above_bot: true,
+    },
+    {
+      id: "600000000000000002",
+      name: "古参",
+      problem: null,
+      above_bot: true,
+    },
+    {
+      id: "600000000000000003",
+      name: "通知",
+      problem: null,
+      above_bot: false,
+    },
+  ],
+  voice_channels: [
+    { id: "400000000000000009", name: "ロビー", category: null },
+  ],
+  emojis: [{ id: "700000000000000001", name: "ema", animated: false }],
+  bot_manages_roles: true,
+};
 const scheduleChannels = [
   { id: "400000000000000001", name: "general", category: null },
   { id: "400000000000000002", name: "night-owls", category: "雑談" },
@@ -193,6 +233,11 @@ async function mockApi(page: Page, retainSettings = false, canEdit?: boolean) {
             assets_reported_at: 1788652800000,
             can_edit: true,
           };
+    else if (path.endsWith("/automations"))
+      data = body
+        ? { automations: body.automations, version: 2 }
+        : { automations: [automationFixture], can_edit: true };
+    else if (path.endsWith("/automation-options")) data = automationOptions;
     else if (path.endsWith("/exports"))
       data = body
         ? {
@@ -1277,6 +1322,7 @@ test("server settings are split into pages, reachable from the tab strip at ever
     skills: "スキル",
     artifacts: "成果物",
     schedules: "定時アクション",
+    automations: "自動アクション",
     data: "データ",
   };
   await expect(
@@ -1439,6 +1485,138 @@ test("scheduled actions: without Manage Server they are shown and cannot be chan
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+});
+
+test("automations: a reaction role is made from a message link, and the whole list is saved", async ({
+  page,
+}) => {
+  const writes = await mockApi(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const guild = "100000000000000001";
+  await page.goto(`/g/${guild}/automations`);
+  const saved = page.getByRole("listitem", { name: "通知ロール" });
+  await expect(saved.getByLabel("メッセージのリンク")).toHaveValue(
+    `https://discord.com/channels/${guild}/400000000000000001/500000000000000001`,
+  );
+  await expect(saved.getByRole("combobox", { name: "ロール" })).toHaveText(
+    /@通知/,
+  );
+  const save = page.getByRole("button", { name: "保存", exact: true });
+  await expect(save).toBeDisabled();
+
+  await page.getByRole("button", { name: "追加", exact: true }).click();
+  await page
+    .getByRole("listitem", { name: "自動アクション 2" })
+    .getByLabel("名前")
+    .fill("外したら");
+  const added = page.getByRole("listitem", { name: "外したら" });
+  await added.getByRole("combobox", { name: "きっかけ" }).click();
+  await page.getByRole("option", { name: "リアクションを外した" }).click();
+  const link = added.getByLabel("メッセージのリンク");
+  // A link of another server is told apart, and not saved.
+  await link.fill(
+    "https://discord.com/channels/100000000000000002/400000000000000001/500000000000000002",
+  );
+  await expect(page.getByRole("alert")).toContainText(
+    "このサーバーのメッセージのリンク",
+  );
+  await expect(save).toBeDisabled();
+  await link.fill(
+    `https://ptb.discord.com/channels/${guild}/400000000000000002/500000000000000002`,
+  );
+  const emoji = added.getByLabel("絵文字", { exact: true });
+  await emoji.fill("ema");
+  await expect(page.getByRole("alert")).toContainText("絵文字ではありません");
+  await emoji.fill("<:ema:700000000000000001>");
+  await added.getByRole("combobox", { name: "ロール" }).click();
+  // A role with power over the server is shown with the reason, and not offered.
+  await expect(
+    page.getByRole("option", { name: /モデレーター.*管理系の権限/ }),
+  ).toHaveAttribute("aria-disabled", "true");
+  await page.getByRole("option", { name: "@古参" }).click();
+  await expect(added.getByText("bot のロールより上にある")).toBeVisible();
+  await added.getByRole("button", { name: "投稿" }).click();
+  await added.getByLabel("本文").fill("{user} またね");
+  await save.click();
+  await expect(page.getByText("保存しました")).toBeVisible();
+
+  const put = writes.find((w) => w.path === `/api/guilds/${guild}/automations`);
+  expect(put?.body.automations).toEqual([
+    automationFixture,
+    {
+      id: expect.any(String),
+      name: "外したら",
+      enabled: true,
+      trigger: {
+        type: "reaction_remove",
+        channel_id: "400000000000000002",
+        message_id: "500000000000000002",
+        emoji: "<:ema:700000000000000001>",
+      },
+      actions: [
+        { type: "add_role", role_id: "600000000000000002" },
+        { type: "post", channel_id: null, text: "{user} またね" },
+      ],
+    },
+  ]);
+  await expect(save).toBeDisabled();
+});
+
+test("automations: each trigger shows its own fields, and one without a message takes no reaction", async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.goto("/g/100/automations");
+  const card = page.getByRole("listitem", { name: "通知ロール" });
+  const react = card.getByRole("button", { name: "リアクション", exact: true });
+  const trigger = card.getByRole("combobox", { name: "きっかけ" });
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const [name, field, hasMessage] of [
+      ["メッセージに語句がある", "語句", true],
+      ["通話に入った", "ボイスチャンネル", false],
+      ["メンバーが参加した", null, false],
+      ["リアクションを付けた", "チャンネル", true],
+    ] as const) {
+      await trigger.click();
+      await page.getByRole("option", { name }).click();
+      if (field)
+        await expect(card.getByLabel(field, { exact: true })).toBeVisible();
+      await expect(react).toBeEnabled({ enabled: hasMessage });
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        `${name} at ${width}px`,
+      ).toBe(true);
+    }
+  }
+  // A reaction added before the trigger was changed stops the save.
+  await react.click();
+  await trigger.click();
+  await page.getByRole("option", { name: "メンバーが参加した" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "リアクションはできません",
+  );
+});
+
+test("automations: without Manage Server they are shown and cannot be changed", async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.route("**/api/guilds/100/automations", (route) =>
+    route.fulfill({
+      json: { automations: [automationFixture], can_edit: false },
+    }),
+  );
+  await page.goto("/g/100/automations");
+  await expect(page.getByRole("alert")).toContainText("サーバー管理");
+  await expect(
+    page.getByRole("button", { name: "追加", exact: true }),
+  ).toBeDisabled();
+  const saved = page.getByRole("listitem", { name: "通知ロール" });
+  await expect(saved.getByLabel("メッセージのリンク")).toBeDisabled();
+  await expect(saved.getByRole("combobox", { name: "ロール" })).toBeDisabled();
 });
 
 test("links from the one-page layout and the old skills page lead to where the content now lives", async ({

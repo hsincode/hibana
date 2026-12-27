@@ -32,6 +32,11 @@ import { Voice } from "./voice";
 import { Recorder } from "./recording";
 import { AudioQuota } from "./recording-audio";
 import { DiscordRecordingPort } from "./recording-discord";
+import { Automations } from "./automations";
+import {
+  DiscordAutomationTarget,
+  listenForAutomations,
+} from "./automation-discord";
 import { ScheduleAssets } from "./schedule-assets";
 import { Scheduler } from "./schedules";
 import { DiscordScheduleTarget } from "./schedule-discord";
@@ -139,6 +144,8 @@ export class Hibana {
   /** Scheduled actions (定時アクション), started once Discord is ready. */
   readonly scheduler: Scheduler;
   readonly assets: ScheduleAssets;
+  /** Automations (自動アクション, #234). */
+  readonly automations: Automations;
   private active = new Map<string, Active>();
   /** Steering prompts that carried the "ultracode" keyword. */
   private keywordPrompts = new WeakSet<Message>();
@@ -167,9 +174,19 @@ export class Hibana {
         GatewayIntentBits.MessageContent,
         GatewayIntentBits.DirectMessages,
         GatewayIntentBits.GuildMembers,
-        ...(config.voiceEnabled ? [GatewayIntentBits.GuildVoiceStates] : []),
+        // Automations (#234) wait for reactions and for who enters or leaves
+        // voice, whether or not the bot itself speaks there (VOICE_ENABLED).
+        GatewayIntentBits.GuildMessageReactions,
+        GatewayIntentBits.GuildVoiceStates,
       ],
-      partials: [Partials.Channel],
+      // The last three: a reaction to a message from before this start, or by
+      // a user not seen since, is not reported without them (#234).
+      partials: [
+        Partials.Channel,
+        Partials.Message,
+        Partials.Reaction,
+        Partials.User,
+      ],
     });
     this.runtime = new Runtime(config);
     this.usage = new UsageLedger(
@@ -253,6 +270,14 @@ export class Hibana {
     this.assets = new ScheduleAssets({
       dataDir: config.dataDir,
       changed: () => this.scheduler.assetsChanged(),
+    });
+    this.automations = new Automations({
+      automations: () => this.runtime.snapshot.automations ?? {},
+      disabled: (id) => this.runtime.guild(id).bot_disabled,
+      blocked: (id) => this.runtime.snapshot.blocked_users.includes(id),
+      target: new DiscordAutomationTarget(this.client),
+      report: (e) => this.report(e),
+      log: (message, fields) => this.log.info(fields, message),
     });
     // A server has one voice connection: a recording keeps `/join` out.
     this.voice.busy = (id) =>
@@ -369,6 +394,7 @@ export class Hibana {
           after.id === this.client.user?.id ? after.channelId : undefined,
         ),
       );
+    listenForAutomations(this.client, this.automations);
     const cleanup = (channel: { id: string; isThread?: () => boolean }) => {
       this.history.clear(channel.id);
       if (channel.isThread?.())
@@ -1276,6 +1302,7 @@ export class Hibana {
     this.shutdown.abort(new Error("Shutdown"));
     this.sync.stop();
     await this.scheduler.close();
+    await this.automations.close();
     this.voice.close();
     // Leaves at once; what was recorded stays on disk for the next start.
     await this.recorder.close();

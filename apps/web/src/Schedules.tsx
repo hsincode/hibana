@@ -12,6 +12,7 @@ import {
   type ScheduleAsset,
 } from "@hibana/shared/schedules";
 import { api } from "./api";
+import { ChannelSelect, type Channel } from "./channels";
 import { Select } from "./controls";
 import { useTrackBotSync } from "./sync";
 import { Alert, BoolSeg, Icon, Loading, Section, type Toast } from "./ui";
@@ -21,8 +22,6 @@ import { Alert, BoolSeg, Icon, Loading, Section, type Toast } from "./ui";
    毎日決まった時刻に、チャンネルへの投稿と、通話中なら音声の再生をする。
    一覧ごと保存する（自動保存しない）。docs/schedules.md
    ============================================================ */
-
-type Channel = { id: string; name: string; category: string | null };
 
 type Loaded = {
   schedules: Schedule[];
@@ -471,31 +470,17 @@ function PostFields({
   disabled: boolean;
   onChange: (next: Extract<ScheduleAction, { type: "post" }>) => void;
 }) {
-  const known = channels?.some((c) => c.id === a.channel_id);
   return (
     <div className="sched-post">
       <div className="field">
         <label htmlFor={`${id}-channel`}>チャンネル</label>
-        <Select
+        <ChannelSelect
           id={`${id}-channel`}
           value={a.channel_id}
-          disabled={disabled || channels === null}
-          onValueChange={(channel_id) => onChange({ ...a, channel_id })}
-        >
-          <option value="">
-            {channels === null ? "読み込み中…" : "選んでください"}
-          </option>
-          {a.channel_id && channels !== null && !known && (
-            <option value={a.channel_id}>
-              見つからないチャンネル（{a.channel_id}）
-            </option>
-          )}
-          {(channels ?? []).map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.category ? `${c.category} / #${c.name}` : `#${c.name}`}
-            </option>
-          ))}
-        </Select>
+          channels={channels}
+          disabled={disabled}
+          onChange={(channel_id) => onChange({ ...a, channel_id })}
+        />
       </div>
       <div className="field">
         <label htmlFor={`${id}-file`}>添付（画像・動画）</label>

@@ -90,6 +90,8 @@ export type Snapshot = {
   /** Scheduled actions per server (定時アクション). The dashboard writes
    *  them; absent before the API served any. Checked again where they run. */
   schedules?: Record<string, unknown>;
+  /** Automations per server (自動アクション, #234), like `schedules`. */
+  automations?: Record<string, unknown>;
   /** The external MCP servers registered on the dashboard (docs/mcp.md);
    *  absent before the API served any. This object is written to disk, so a
    *  server's key is not in it: see `mcpCredential`. Read with `mcpServers`. */

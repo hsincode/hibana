@@ -183,6 +183,7 @@ const TABLES = [
   "usage_daily",
   "site_history",
   "guild_schedules",
+  "guild_automations",
 ];
 
 function logEntry(over: Partial<LogEntry>): LogEntry {
@@ -285,6 +286,30 @@ describe.skipIf(!local)("PostgresStore against Postgres", () => {
     await store.putSchedules("g-sched", []);
     expect(await store.getSchedules("g-sched")).toEqual([]);
     expect((await store.allSchedules())["g-sched"]).toBeUndefined();
+  });
+
+  test("automations are kept per server, replaced whole and bump the version", async () => {
+    const automation = {
+      id: "a1",
+      name: "あいさつ",
+      enabled: true,
+      trigger: { type: "member_join" as const },
+      actions: [
+        {
+          type: "post" as const,
+          channel_id: "323456789012345678",
+          text: "{user} さん、ようこそ",
+        },
+      ],
+    };
+    const before = await store.version();
+    await store.putAutomations("g-auto", [automation]);
+    expect(await store.version()).toBe(before + 1);
+    expect(await store.getAutomations("g-auto")).toEqual([automation]);
+    expect((await store.allAutomations())["g-auto"]).toEqual([automation]);
+    await store.putAutomations("g-auto", []);
+    expect(await store.getAutomations("g-auto")).toEqual([]);
+    expect((await store.allAutomations())["g-auto"]).toBeUndefined();
   });
 
   test("meta, compareMeta and the version counter", async () => {

@@ -3,6 +3,7 @@ import {
   PermissionFlagsBits,
   type Client,
 } from "discord.js";
+import { ownChannel, sendPermission } from "./discord-channel";
 import type { ScheduleTarget } from "./schedules";
 
 /** Where the bot can be in voice in a server: a `/join` conversation or a
@@ -25,28 +26,17 @@ export class DiscordScheduleTarget implements ScheduleTarget {
     channelId: string,
     message: { text: string; file?: { name: string; data: Buffer } },
   ) {
-    const channel = await this.client.channels
-      .fetch(channelId)
-      .catch(() => null);
-    if (!channel || !("guildId" in channel) || channel.guildId !== guildId)
-      throw new Error(
-        `Scheduled post: channel ${channelId} is not in server ${guildId}`,
-      );
-    if (!channel.isTextBased() || !("send" in channel))
-      throw new Error(`Scheduled post: channel ${channelId} takes no messages`);
-    const me =
-      channel.guild.members.me ?? (await channel.guild.members.fetchMe());
-    const needed = [
-      PermissionFlagsBits.ViewChannel,
-      channel.isThread()
-        ? PermissionFlagsBits.SendMessagesInThreads
-        : PermissionFlagsBits.SendMessages,
-      ...(message.file ? [PermissionFlagsBits.AttachFiles] : []),
-    ];
-    if (!channel.permissionsFor(me)?.has(needed))
-      throw new Error(
-        `Scheduled post: the bot may not post${message.file ? " files" : ""} in channel ${channelId}`,
-      );
+    const channel = await ownChannel(
+      this.client,
+      guildId,
+      channelId,
+      "Scheduled post",
+      (c) => [
+        sendPermission(c),
+        ...(message.file ? [PermissionFlagsBits.AttachFiles] : []),
+      ],
+      message.file ? "post files" : "post",
+    );
     await channel.send({
       content: message.text.trim() || undefined,
       files: message.file

@@ -4,6 +4,10 @@ import {
   type WorkspaceExportCommand,
   type WorkspaceExportResult,
 } from "@hibana/shared/exports";
+import {
+  parseStoredAutomations,
+  type Automation,
+} from "@hibana/shared/automations";
 import { parseStoredSchedules, type Schedule } from "@hibana/shared/schedules";
 import type { SkillRow, SkillCommand } from "./skills";
 import type { BlockedRow, LogEntry, LogQuery, LogRow } from "./audit";
@@ -130,6 +134,12 @@ export interface Store {
   putSchedules(guildId: string, schedules: Schedule[]): Promise<void>;
   /** Every server that has at least one scheduled action. */
   allSchedules(): Promise<Record<string, Schedule[]>>;
+  /** A server's automations (自動アクション, #234). Rows that no longer parse are left out. */
+  getAutomations(guildId: string): Promise<Automation[]>;
+  /** Replaces a server's whole list. Bumps the snapshot so the bot picks it up. */
+  putAutomations(guildId: string, automations: Automation[]): Promise<void>;
+  /** Every server that has at least one automation. */
+  allAutomations(): Promise<Record<string, Automation[]>>;
   /** The server rows as stored, before `normalizeGuild` reads them: a row
    *  from before #161 still holds the app settings. */
   storedGuilds(): Promise<unknown[]>;
@@ -212,6 +222,7 @@ export class MemoryStore implements Store {
   private meta = new Map<string, string>();
   private guilds = new Map<string, GuildRow>();
   private schedules = new Map<string, Schedule[]>();
+  private automations = new Map<string, Automation[]>();
   private userContexts = new Map<string, UserContextEntry>();
   private userOverrides = new Map<string, UserOverrideRow>();
   private users = new Map<string, UserRow>();
@@ -363,6 +374,25 @@ export class MemoryStore implements Store {
     const out: Record<string, Schedule[]> = {};
     for (const [id, list] of this.schedules) {
       const parsed = parseStoredSchedules(structuredClone(list));
+      if (parsed.length) out[id] = parsed;
+    }
+    return out;
+  }
+  async getAutomations(guildId: string) {
+    return parseStoredAutomations(
+      structuredClone(this.automations.get(guildId)),
+    );
+  }
+  async putAutomations(guildId: string, automations: Automation[]) {
+    if (automations.length)
+      this.automations.set(guildId, structuredClone(automations));
+    else this.automations.delete(guildId);
+    await this.bumpVersion();
+  }
+  async allAutomations() {
+    const out: Record<string, Automation[]> = {};
+    for (const [id, list] of this.automations) {
+      const parsed = parseStoredAutomations(structuredClone(list));
       if (parsed.length) out[id] = parsed;
     }
     return out;
@@ -904,6 +934,11 @@ export class PostgresStore implements Store {
       guild_id TEXT PRIMARY KEY,
       schedules JSONB NOT NULL
     )`;
+    // A server's automations (#234), as one list like guild_schedules.
+    await this.sql`CREATE TABLE IF NOT EXISTS guild_automations (
+      guild_id TEXT PRIMARY KEY,
+      automations JSONB NOT NULL
+    )`;
     // Dashboard → bot guild workspace export requests (#193).
     await this.sql`CREATE TABLE IF NOT EXISTS workspace_export_commands (
       id BIGSERIAL PRIMARY KEY,
@@ -986,6 +1021,7 @@ export class PostgresStore implements Store {
     await this.sql`ALTER TABLE usage_daily ENABLE ROW LEVEL SECURITY`;
     await this.sql`ALTER TABLE site_history ENABLE ROW LEVEL SECURITY`;
     await this.sql`ALTER TABLE guild_schedules ENABLE ROW LEVEL SECURITY`;
+    await this.sql`ALTER TABLE guild_automations ENABLE ROW LEVEL SECURITY`;
     await this
       .sql`ALTER TABLE workspace_export_commands ENABLE ROW LEVEL SECURITY`;
     if (this.logs) await this.sql`ALTER TABLE logs ENABLE ROW LEVEL SECURITY`;
@@ -1103,6 +1139,41 @@ export class PostgresStore implements Store {
     const out: Record<string, Schedule[]> = {};
     for (const r of rows) {
       const parsed = parseStoredSchedules(r.schedules);
+      if (parsed.length) out[r.guild_id] = parsed;
+    }
+    return out;
+  }
+
+  async getAutomations(guildId: string) {
+    const rows = (await this
+      .sql`SELECT automations FROM guild_automations WHERE guild_id = ${guildId}`) as {
+      automations: unknown;
+    }[];
+    return parseStoredAutomations(rows[0]?.automations);
+  }
+
+  async putAutomations(guildId: string, automations: Automation[]) {
+    if (automations.length) {
+      const payload = JSON.stringify(automations);
+      await this.sql`
+        INSERT INTO guild_automations (guild_id, automations) VALUES (${guildId}, ${payload}::jsonb)
+        ON CONFLICT (guild_id) DO UPDATE SET automations = EXCLUDED.automations
+      `;
+    } else {
+      await this.sql`DELETE FROM guild_automations WHERE guild_id = ${guildId}`;
+    }
+    await this.bumpVersion();
+  }
+
+  async allAutomations() {
+    const rows = (await this
+      .sql`SELECT guild_id, automations FROM guild_automations`) as {
+      guild_id: string;
+      automations: unknown;
+    }[];
+    const out: Record<string, Automation[]> = {};
+    for (const r of rows) {
+      const parsed = parseStoredAutomations(r.automations);
       if (parsed.length) out[r.guild_id] = parsed;
     }
     return out;

@@ -353,7 +353,7 @@
   display: flex;
   flex-direction: column;
 }
-/* 7 ページのタブ帯。seg と同じ形で、狭い幅では帯の中で横に送る */
+/* 8 ページのタブ帯。seg と同じ形で、狭い幅では帯の中で横に送る */
 .guild-tabs {
   display: flex;
   align-self: flex-start;

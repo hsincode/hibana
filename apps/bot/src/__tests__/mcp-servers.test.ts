@@ -688,7 +688,9 @@ describe("images in a result", () => {
         text: "kept",
       }),
     });
-    const files = () => readdir(f.dir, { recursive: true });
+    // Sorted: the order of a recursive listing is not fixed.
+    const files = async () =>
+      (await readdir(f.dir, { recursive: true })).sort();
     const before = await files();
     const expected = [
       {

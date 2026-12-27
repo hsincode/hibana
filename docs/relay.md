@@ -24,7 +24,7 @@
    - このため、`deploy` キーが漏れても、古いコミットや `main` 以外のコミットへは戻せません。
 2. `git checkout --force --detach <sha>` を実行します。追跡対象ファイルへの手動の変更は破棄されます。`node_modules` などの追跡対象外ファイルは残ります。
 3. `bun install --frozen-lockfile` を実行します。
-4. `systemctl restart hibana` を実行し、journalに `Hibana ready` が出るまで最大90秒待ちます。
+4. `systemctl restart hibana` を実行し、journalに `Hibana ready` が出るまで最大90秒待ちます。上限は `/etc/hibana/relay.env` の `RELAY_READY_TIMEOUT_MS`（ミリ秒）で変えられ、本番は180秒です（2026-12-28から、#238）。
 5. 途中で失敗した場合は直前のコミットで2〜4を実行し、`rolled_back` になります。ロールバックも失敗した場合は `failed` です。
 
 relayは更新対象と同じ `/opt/hibana` から起動します。`apps/relay`・`package.json`・`bun.lock` が変わったデプロイの後は、relay自身が終了し、systemdが新しいコードで再起動します。そのため、CIのポーリングが数秒間つながらないことがあります。デプロイ履歴は `/var/lib/hibana-relay/deployments.json` に保存され、再起動後も残ります。

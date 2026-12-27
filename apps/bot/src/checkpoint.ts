@@ -9,6 +9,24 @@ export type Checkpoint = {
   selectionKey: string;
 };
 
+/** How long a checkpoint can be resumed, by `/retry` or at start. */
+export const CHECKPOINT_TTL_MS = 7200000;
+
+/** The checkpoints that can still be resumed. A turn removes only its own, and
+ *  only when it succeeds, so without this the file grows by one conversation
+ *  for each turn that failed and was never retried, and all of it is read at
+ *  start and written back at every save (#238). */
+export function unexpiredCheckpoints(
+  checkpoints: Record<string, Checkpoint>,
+  now = Date.now(),
+): Record<string, Checkpoint> {
+  return Object.fromEntries(
+    Object.entries(checkpoints).filter(
+      ([, checkpoint]) => now - checkpoint.at <= CHECKPOINT_TTL_MS,
+    ),
+  );
+}
+
 export function checkpointSnapshot(
   ctx: Context,
   messages: Message[],
@@ -150,7 +168,7 @@ export function resumesAtStart(
   now = Date.now(),
 ): boolean {
   return (
-    now - checkpoint.at <= 7200000 &&
+    now - checkpoint.at <= CHECKPOINT_TTL_MS &&
     (checkpoint.ctx.workspaceMark?.resumes ?? 0) < 1
   );
 }

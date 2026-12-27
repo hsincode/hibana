@@ -52,6 +52,8 @@ export function triggered(
       return trigger.message_id !== null
         ? trigger.message_id === event.messageId
         : inChannel(trigger.channel_id, event);
+    case "reaction_role":
+      return pickedRole(trigger, event) !== undefined;
     case "message":
       return (
         event.type === "message" &&
@@ -74,6 +76,37 @@ export function triggered(
         : here === trigger.channel_id;
     }
   }
+}
+
+/** The role this reaction gives, or takes when it was taken off. */
+function pickedRole(
+  trigger: Extract<AutomationTrigger, { type: "reaction_role" }>,
+  event: AutomationEvent,
+): string | undefined {
+  if (
+    event.type !== "reaction_add" &&
+    !(event.type === "reaction_remove" && trigger.remove)
+  )
+    return undefined;
+  if (event.messageId !== trigger.message_id) return undefined;
+  return trigger.roles.find((r) => emojiKey(r.emoji) === event.emoji)?.role_id;
+}
+
+/** What the event makes the automation do. A reaction role has no actions of
+ *  its own: the emoji says which role. */
+function actionsFor(
+  { trigger, actions }: Automation,
+  event: AutomationEvent,
+): AutomationAction[] {
+  if (trigger.type !== "reaction_role") return actions;
+  const role_id = pickedRole(trigger, event);
+  if (!role_id) return [];
+  return [
+    {
+      type: event.type === "reaction_remove" ? "remove_role" : "add_role",
+      role_id,
+    },
+  ];
 }
 
 const inChannel = (id: string, at: Place) =>
@@ -225,7 +258,7 @@ export class Automations {
         automation: automation.id,
         trigger: automation.trigger.type,
       });
-      for (const action of automation.actions) {
+      for (const action of actionsFor(automation, event)) {
         if (this.closed) return;
         // One that fails is reported, and the rest still run.
         await this.act(automation, action, event, member).catch(this.o.report);

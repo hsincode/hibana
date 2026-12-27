@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  automationRoleIds,
   automationSchema,
   emojiKey,
   isAutomationEmoji,
@@ -109,5 +110,82 @@ describe("automationSchema", () => {
         ok({ ...base, trigger: { type: "member_join" }, actions: [action] }),
       ).toBe(false);
     }
+  });
+
+  describe("reaction_role", () => {
+    const OTHER = "323456789012345678";
+    const picker = (over: object = {}, rest: object = {}) => ({
+      ...base,
+      trigger: {
+        type: "reaction_role",
+        channel_id: ID,
+        message_id: ID,
+        roles: [
+          { emoji: "👍", role_id: ID },
+          { emoji: `<:ema:${ID}>`, role_id: OTHER },
+        ],
+        remove: true,
+        ...over,
+      },
+      actions: [],
+      ...rest,
+    });
+    const pairs = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        emoji: String.fromCodePoint(0x1f600 + i),
+        role_id: String(BigInt(ID) + BigInt(i)),
+      }));
+    test.each<[string, unknown, boolean]>([
+      ["an emoji for each role", picker(), true],
+      ["twenty of them", picker({ roles: pairs(20) }), true],
+      [
+        "one more than a message can carry",
+        picker({ roles: pairs(21) }),
+        false,
+      ],
+      ["none", picker({ roles: [] }), false],
+      ["no message", picker({ message_id: null }), false],
+      [
+        "the same emoji spelled two ways",
+        picker({
+          roles: [
+            { emoji: "❤️", role_id: ID },
+            { emoji: "❤", role_id: OTHER },
+          ],
+        }),
+        false,
+      ],
+      [
+        "the same role twice",
+        picker({
+          roles: [
+            { emoji: "👍", role_id: ID },
+            { emoji: "👎", role_id: ID },
+          ],
+        }),
+        false,
+      ],
+      [
+        "actions besides",
+        picker({}, { actions: [{ type: "react", emoji: "👍" }] }),
+        false,
+      ],
+    ])("%s", (_, value, expected) => expect(ok(value)).toBe(expected));
+
+    test("automationRoleIds finds the roles in the trigger and in the actions", () => {
+      const roles = (value: unknown) =>
+        automationRoleIds(automationSchema.parse(value));
+      expect(roles(picker())).toEqual([ID, OTHER]);
+      expect(
+        roles({
+          ...base,
+          trigger: { type: "member_join" },
+          actions: [
+            { type: "post", channel_id: ID, text: "hi" },
+            { type: "remove_role", role_id: OTHER },
+          ],
+        }),
+      ).toEqual([OTHER]);
+    });
   });
 });

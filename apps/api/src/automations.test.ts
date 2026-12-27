@@ -123,6 +123,28 @@ describe("automations API", () => {
     expect(await store.getAutomations(GUILD)).toEqual([]);
   });
 
+  // The roles a message offers (#236) are held to the same rule.
+  const picker = (...ids: string[]) =>
+    reactionRole({
+      trigger: {
+        type: "reaction_role",
+        channel_id: CHANNEL,
+        message_id: MESSAGE,
+        roles: ids.map((role_id, i) => ({ emoji: ["👍", "👎"][i]!, role_id })),
+        remove: true,
+      },
+      actions: [],
+    });
+  test("saves a message to pick roles from, and refuses one with a management role in it", async () => {
+    const { store, save } = await setup();
+    const refused = await save([picker(ROLE, MOD)]);
+    expect(refused.status).toBe(400);
+    expect((await refused.json()).error).toContain("管理系の権限");
+    expect(await store.getAutomations(GUILD)).toEqual([]);
+    expect((await save([picker(ROLE)])).status).toBe(200);
+    expect(await store.getAutomations(GUILD)).toEqual([picker(ROLE)]);
+  });
+
   test("without Discord's answer a role is not saved unchecked, and a post is", async () => {
     const { store, call, save } = await setup({
       automationOptions: async () => {
@@ -130,6 +152,7 @@ describe("automations API", () => {
       },
     });
     expect((await save([reactionRole()])).status).toBe(502);
+    expect((await save([picker(ROLE)])).status).toBe(502);
     expect(await store.getAutomations(GUILD)).toEqual([]);
     expect((await call("automation-options")).status).toBe(502);
     const post = reactionRole({

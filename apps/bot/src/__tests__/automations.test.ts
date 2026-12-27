@@ -285,6 +285,59 @@ describe("Automations", () => {
     expect(has).toEqual([true, false]);
   });
 
+  describe("a message to pick roles from", () => {
+    const OTHER = "533456789012345678";
+    const picker = (remove: boolean) =>
+      automation(
+        {
+          type: "reaction_role",
+          channel_id: CHANNEL,
+          message_id: MESSAGE,
+          roles: [
+            { emoji: "⚖️", role_id: ROLE },
+            { emoji: `<:ema:${VOICE}>`, role_id: OTHER },
+          ],
+          remove,
+        },
+        [],
+      );
+    const off = { type: "reaction_remove" };
+    const reason = "自動アクション: 通知ロール";
+
+    test("each emoji gives its own role, and taking it off takes that one", async () => {
+      const s = setup([picker(true)]);
+      // Discord sends the emoji without U+FE0F or with it; the key has none.
+      s.automations.handle(reacted({ emoji: "⚖" }));
+      s.automations.handle(reacted({ emoji: VOICE }));
+      s.automations.handle(reacted({ emoji: "⚖", ...off }));
+      await s.automations.idle();
+      expect(s.calls).toEqual([
+        ["add", USER, ROLE, reason],
+        ["add", USER, OTHER, reason],
+        ["remove", USER, ROLE, reason],
+      ]);
+      expect(s.errors).toEqual([]);
+    });
+
+    test("the role stays when it is set to", async () => {
+      const s = setup([picker(false)]);
+      s.automations.handle(reacted({ emoji: "⚖" }));
+      s.automations.handle(reacted({ emoji: "⚖", ...off }));
+      await s.automations.idle();
+      expect(s.calls).toEqual([["add", USER, ROLE, reason]]);
+    });
+
+    test("another emoji, and the same one on another message, do nothing", async () => {
+      const s = setup([picker(true)]);
+      for (const over of [{ emoji: "👍" }, { emoji: "⚖", messageId: "1" }]) {
+        s.automations.handle(reacted(over));
+        s.automations.handle(reacted({ ...over, ...off }));
+      }
+      await s.automations.idle();
+      expect(s.calls).toEqual([]);
+    });
+  });
+
   test("posts stop at the limit for a minute; roles go on", async () => {
     let now = 1_000_000;
     const s = setup(

@@ -1024,6 +1024,35 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+/* 絵文字とロールの組。1 組 1 行で、狭い画面でも折り返さない。 */
+.auto-roles {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+.auto-role {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: start;
+}
+.auto-role .icon-btn {
+  /* ラベルの高さぶん下げて、入力欄とそろえる。 */
+  margin-top: 29px;
+}
+/* 2 組目からは、上の行のラベルで分かる。読み上げには残す。 */
+.auto-role + .auto-role label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.auto-role + .auto-role .icon-btn {
+  margin-top: 0;
+}
 .sched-dirty {
   font-size: 13px;
 }

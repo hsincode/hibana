@@ -52,6 +52,7 @@ import {
   type DiscordGuild,
 } from "./discord";
 import {
+  automationRoleIds,
   automationsSchema,
   type Automation,
   type AutomationOptions,
@@ -252,18 +253,15 @@ function refuseAutomationRoles(
   roles: AutomationOptions["roles"],
 ): string | null {
   const byId = new Map(roles.map((r) => [r.id, r]));
-  for (const { actions } of automations)
-    for (const action of actions) {
-      if (action.type !== "add_role" && action.type !== "remove_role") continue;
-      const role = byId.get(action.role_id);
-      // @everyone is not in the list either.
-      if (!role)
-        return `ロール（${action.role_id}）がこのサーバーに見つかりません`;
-      if (role.problem === "managed")
-        return `ロール「${role.name}」は連携サービスが管理しているので、自動アクションでは扱えません`;
-      if (role.problem)
-        return `ロール「${role.name}」は管理系の権限を持つので、自動アクションでは扱えません`;
-    }
+  for (const id of automations.flatMap(automationRoleIds)) {
+    const role = byId.get(id);
+    // @everyone is not in the list either.
+    if (!role) return `ロール（${id}）がこのサーバーに見つかりません`;
+    if (role.problem === "managed")
+      return `ロール「${role.name}」は連携サービスが管理しているので、自動アクションでは扱えません`;
+    if (role.problem)
+      return `ロール「${role.name}」は管理系の権限を持つので、自動アクションでは扱えません`;
+  }
   return null;
 }
 
@@ -1231,12 +1229,7 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
                 .join("; "),
             };
           }
-          const usesRoles = parsed.data.some((a) =>
-            a.actions.some(
-              (x) => x.type === "add_role" || x.type === "remove_role",
-            ),
-          );
-          if (usesRoles) {
+          if (parsed.data.some((a) => automationRoleIds(a).length)) {
             let options: AutomationOptions;
             try {
               options = await automationOptions(params.id);

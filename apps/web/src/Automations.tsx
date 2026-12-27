@@ -10,8 +10,11 @@ import {
   AUTOMATION_ACTIONS_MAX,
   AUTOMATION_MATCH_MAX,
   AUTOMATION_NAME_MAX,
+  AUTOMATION_REACTION_ROLES_MAX,
   AUTOMATION_TEXT_MAX,
   AUTOMATIONS_MAX,
+  automationRoleIds,
+  emojiKey,
   hasMessage,
   isAutomationEmoji,
   parseMessageLink,
@@ -29,14 +32,17 @@ import { useTrackBotSync } from "./sync";
 import { Alert, BoolSeg, Icon, Loading, Section, type Toast } from "./ui";
 
 /* ============================================================
-   自動アクション（#234）
+   自動アクション（#234・#236）
    サーバーでの出来事をきっかけに、ロール・投稿・リアクションをする。
    一覧ごと保存する（自動保存しない）。docs/automations.md
    ============================================================ */
 
 type Loaded = { automations: Automation[]; can_edit: boolean };
 
+type ReactionRoles = Extract<AutomationTrigger, { type: "reaction_role" }>;
+
 const TRIGGERS: Record<AutomationTriggerType, string> = {
+  reaction_role: "リアクションでロールを選ぶ",
   reaction_add: "リアクションを付けた",
   reaction_remove: "リアクションを外した",
   member_join: "メンバーが参加した",
@@ -76,10 +82,31 @@ function newTrigger(
   from?: AutomationTrigger,
 ): AutomationTrigger {
   switch (type) {
+    case "reaction_role": {
+      const reaction =
+        from?.type === "reaction_add" || from?.type === "reaction_remove"
+          ? from
+          : undefined;
+      return {
+        type,
+        channel_id: reaction?.channel_id ?? "",
+        // 空のまま持ち、入るまで保存を止める。
+        message_id: reaction?.message_id ?? "",
+        roles: [{ emoji: reaction?.emoji ?? "", role_id: "" }],
+        remove: true,
+      };
+    }
     case "reaction_add":
     case "reaction_remove":
-      return from?.type === "reaction_add" || from?.type === "reaction_remove"
-        ? { ...from, type }
+      if (from?.type === "reaction_add" || from?.type === "reaction_remove")
+        return { ...from, type };
+      return from?.type === "reaction_role"
+        ? {
+            type,
+            channel_id: from.channel_id,
+            message_id: from.message_id || null,
+            emoji: from.roles[0]?.emoji || null,
+          }
         : { type, channel_id: "", message_id: null, emoji: null };
     case "member_join":
       return { type };
@@ -105,6 +132,27 @@ function newAction(type: AutomationAction["type"]): AutomationAction {
   }
 }
 
+/** きっかけの種類を変える。「リアクションでロールを選ぶ」は組がすることを
+ *  兼ねるので、ロール 1 つは「すること」との間で引き継ぐ。 */
+function withTrigger(a: Automation, type: AutomationTriggerType): Automation {
+  if (type === a.trigger.type) return a;
+  const trigger = newTrigger(type, a.trigger);
+  if (trigger.type === "reaction_role") {
+    const given = a.actions.find((x) => x.type === "add_role");
+    if (given?.type === "add_role") trigger.roles[0]!.role_id = given.role_id;
+    return { ...a, trigger, actions: [] };
+  }
+  if (a.trigger.type === "reaction_role")
+    return {
+      ...a,
+      trigger,
+      actions: [
+        { type: "add_role", role_id: a.trigger.roles[0]?.role_id ?? "" },
+      ],
+    };
+  return { ...a, trigger };
+}
+
 /** 保存前に、画面で分かる誤りを先に出す。最終的な検証は API が行う。 */
 function problems(list: Automation[]): string[] {
   const out: string[] = [];
@@ -120,9 +168,27 @@ function problems(list: Automation[]): string[] {
       if (t.emoji !== null && !isAutomationEmoji(t.emoji))
         add(`「${t.emoji}」は絵文字ではありません`);
     }
+    if (t.type === "reaction_role") {
+      if (!isId(t.message_id))
+        add("このサーバーのメッセージのリンクを貼ってください");
+      const wrong = t.roles.find((r) => !isAutomationEmoji(r.emoji));
+      if (wrong)
+        add(
+          wrong.emoji
+            ? `「${wrong.emoji}」は絵文字ではありません`
+            : "絵文字を入れてください",
+        );
+      if (t.roles.some((r) => !r.role_id)) add("ロールを選んでください");
+      const twice = (keys: string[]) => new Set(keys).size < keys.length;
+      if (twice(t.roles.flatMap((r) => (r.emoji ? [emojiKey(r.emoji)] : []))))
+        add("同じ絵文字が 2 回あります");
+      if (twice(t.roles.flatMap((r) => (r.role_id ? [r.role_id] : []))))
+        add("同じロールが 2 回あります");
+    }
     if (t.type === "message" && !t.text.trim())
       add("きっかけの語句を入れてください");
-    if (!a.actions.length) add("することがありません");
+    if (!a.actions.length && t.type !== "reaction_role")
+      add("することがありません");
     for (const x of a.actions) {
       if ((x.type === "add_role" || x.type === "remove_role") && !x.role_id)
         add("ロールを選んでください");
@@ -200,9 +266,7 @@ export function GuildAutomations({
   );
   const issues = useMemo(() => problems(draft), [draft]);
   const editable = loaded?.can_edit ?? false;
-  const usesRoles = draft.some((a) =>
-    a.actions.some((x) => x.type === "add_role" || x.type === "remove_role"),
-  );
+  const usesRoles = draft.some((a) => automationRoleIds(a).length > 0);
 
   async function save() {
     setBusy(true);
@@ -253,8 +317,8 @@ export function GuildAutomations({
                     id: newId(),
                     name: "",
                     enabled: true,
-                    trigger: newTrigger("reaction_add"),
-                    actions: [newAction("add_role")],
+                    trigger: newTrigger("reaction_role"),
+                    actions: [],
                   },
                 ])
               }
@@ -340,8 +404,7 @@ export function GuildAutomations({
             1 つのサーバーで {AUTOMATIONS_MAX}{" "}
             件までです。投稿とリアクションは、1 件につき 1 分 10
             回までで、超えた分は送りません。管理者・サーバー管理・ロールの管理・BAN
-            などの管理系の権限を持つロールは扱えません。リアクションを外したときにロールも外すには、「リアクションを外した」をきっかけにもう
-            1 件追加します。
+            などの管理系の権限を持つロールは扱えません。
           </p>
         </>
       )}
@@ -422,10 +485,7 @@ function AutomationCard({
             value={a.trigger.type}
             disabled={disabled}
             onValueChange={(type) =>
-              onChange({
-                ...a,
-                trigger: newTrigger(type as AutomationTriggerType, a.trigger),
-              })
+              onChange(withTrigger(a, type as AutomationTriggerType))
             }
           >
             {Object.entries(TRIGGERS).map(([type, label]) => (
@@ -441,67 +501,74 @@ function AutomationCard({
           guildId={guildId}
           channels={channels}
           voiceChannels={options?.voice_channels ?? null}
+          roles={options?.roles ?? null}
           emojiList={emojiList}
           disabled={disabled}
           onChange={(trigger) => onChange({ ...a, trigger })}
         />
       </div>
-      <ol className="sched-actions">
-        {a.actions.map((x, i) => (
-          <li key={i} className="sched-action">
-            <div className="sched-action-head">
-              <span className="sched-action-kind">
-                {ACTIONS[x.type].icon} {ACTIONS[x.type].label}
-              </span>
-              <button
-                type="button"
-                className="icon-btn"
-                title="このアクションを外す"
-                aria-label={`${i + 1} 番目のアクションを外す`}
-                disabled={disabled || a.actions.length <= 1}
-                onClick={() =>
-                  onChange({
-                    ...a,
-                    actions: a.actions.filter((_, j) => j !== i),
-                  })
-                }
-              >
-                <Icon.close />
-              </button>
-            </div>
-            <ActionFields
-              id={`${id}-a${i}`}
-              action={x}
-              onMessage={onMessage}
-              channels={channels}
-              roles={options?.roles ?? null}
-              emojiList={emojiList}
-              disabled={disabled}
-              onChange={(next) => setAction(i, next)}
-            />
-          </li>
-        ))}
-      </ol>
-      <div className="sched-add">
-        {(Object.keys(ACTIONS) as AutomationAction["type"][]).map((type) => (
-          <button
-            key={type}
-            type="button"
-            className="btn btn-sm"
-            disabled={
-              disabled ||
-              a.actions.length >= AUTOMATION_ACTIONS_MAX ||
-              (type === "react" && !onMessage)
-            }
-            onClick={() =>
-              onChange({ ...a, actions: [...a.actions, newAction(type)] })
-            }
-          >
-            <Icon.plus size={14} />
-            {ACTIONS[type].label}
-          </button>
-        ))}
-      </div>
+      {a.trigger.type !== "reaction_role" && (
+        <>
+          <ol className="sched-actions">
+            {a.actions.map((x, i) => (
+              <li key={i} className="sched-action">
+                <div className="sched-action-head">
+                  <span className="sched-action-kind">
+                    {ACTIONS[x.type].icon} {ACTIONS[x.type].label}
+                  </span>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    title="このアクションを外す"
+                    aria-label={`${i + 1} 番目のアクションを外す`}
+                    disabled={disabled || a.actions.length <= 1}
+                    onClick={() =>
+                      onChange({
+                        ...a,
+                        actions: a.actions.filter((_, j) => j !== i),
+                      })
+                    }
+                  >
+                    <Icon.close />
+                  </button>
+                </div>
+                <ActionFields
+                  id={`${id}-a${i}`}
+                  action={x}
+                  onMessage={onMessage}
+                  channels={channels}
+                  roles={options?.roles ?? null}
+                  emojiList={emojiList}
+                  disabled={disabled}
+                  onChange={(next) => setAction(i, next)}
+                />
+              </li>
+            ))}
+          </ol>
+          <div className="sched-add">
+            {(Object.keys(ACTIONS) as AutomationAction["type"][]).map(
+              (type) => (
+                <button
+                  key={type}
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={
+                    disabled ||
+                    a.actions.length >= AUTOMATION_ACTIONS_MAX ||
+                    (type === "react" && !onMessage)
+                  }
+                  onClick={() =>
+                    onChange({ ...a, actions: [...a.actions, newAction(type)] })
+                  }
+                >
+                  <Icon.plus size={14} />
+                  {ACTIONS[type].label}
+                </button>
+              ),
+            )}
+          </div>
+        </>
+      )}
     </li>
   );
 }
@@ -512,6 +579,7 @@ function TriggerFields({
   guildId,
   channels,
   voiceChannels,
+  roles,
   emojiList,
   disabled,
   onChange,
@@ -521,6 +589,7 @@ function TriggerFields({
   guildId: string;
   channels: Channel[] | null;
   voiceChannels: Channel[] | null;
+  roles: AutomationOptions["roles"] | null;
   emojiList: string;
   disabled: boolean;
   onChange: (next: AutomationTrigger) => void;
@@ -528,6 +597,18 @@ function TriggerFields({
   switch (t.type) {
     case "member_join":
       return null;
+    case "reaction_role":
+      return (
+        <ReactionRoleFields
+          id={id}
+          trigger={t}
+          guildId={guildId}
+          roles={roles}
+          emojiList={emojiList}
+          disabled={disabled}
+          onChange={onChange}
+        />
+      );
     case "reaction_add":
     case "reaction_remove":
       return (
@@ -541,40 +622,17 @@ function TriggerFields({
             disabled={disabled}
             onChange={(emoji) => onChange({ ...t, emoji: emoji || null })}
           />
-          <div className="field sched-text">
-            <label htmlFor={`${id}-message`}>メッセージのリンク</label>
-            <input
-              id={`${id}-message`}
-              className="input mono"
-              // 読めないうちは、書きかけの文字をそのまま message_id に持ち、保存を止める。
-              value={
-                t.message_id === null
-                  ? ""
-                  : isId(t.message_id)
-                    ? `https://discord.com/channels/${guildId}/${t.channel_id}/${t.message_id}`
-                    : t.message_id
-              }
-              placeholder="空なら、チャンネルのどのメッセージでも"
-              disabled={disabled}
-              onChange={(e) => {
-                const text = e.target.value;
-                const link = parseMessageLink(text);
-                onChange(
-                  link?.guild_id === guildId
-                    ? {
-                        ...t,
-                        channel_id: link.channel_id,
-                        message_id: link.message_id,
-                      }
-                    : { ...t, message_id: text.trim() ? text : null },
-                );
-              }}
-            />
-            <p className="field-hint">
-              Discord
-              でメッセージを右クリック（長押し）して「メッセージリンクをコピー」で取れます。
-            </p>
-          </div>
+          <MessageLinkField
+            id={`${id}-message`}
+            guildId={guildId}
+            channelId={t.channel_id}
+            messageId={t.message_id ?? ""}
+            placeholder="空なら、チャンネルのどのメッセージでも"
+            disabled={disabled}
+            onChange={({ message_id, ...at }) =>
+              onChange({ ...t, ...at, message_id: message_id || null })
+            }
+          />
           {t.message_id === null && (
             <div className="field">
               <label htmlFor={`${id}-channel`}>チャンネル</label>
@@ -726,21 +784,191 @@ function ActionFields({
         </div>
       </div>
     );
-  const role = roles?.find((r) => r.id === x.role_id);
+  return (
+    <RoleField
+      id={`${id}-role`}
+      value={x.role_id}
+      roles={roles}
+      disabled={disabled}
+      onChange={(role_id) => onChange({ ...x, role_id })}
+    />
+  );
+}
+
+/** メッセージ 1 つに、絵文字とロールの組を並べる（#236）。 */
+function ReactionRoleFields({
+  id,
+  trigger: t,
+  guildId,
+  roles,
+  emojiList,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  trigger: ReactionRoles;
+  guildId: string;
+  roles: AutomationOptions["roles"] | null;
+  emojiList: string;
+  disabled: boolean;
+  onChange: (next: ReactionRoles) => void;
+}) {
+  return (
+    <>
+      <div className="field">
+        <span className="field-name" id={`${id}-remove`}>
+          外したらロールも外す
+        </span>
+        <BoolSeg
+          labelledBy={`${id}-remove`}
+          value={t.remove}
+          onChange={(remove) => !disabled && onChange({ ...t, remove })}
+        />
+      </div>
+      <MessageLinkField
+        id={`${id}-message`}
+        guildId={guildId}
+        channelId={t.channel_id}
+        messageId={t.message_id}
+        placeholder="https://discord.com/channels/…"
+        disabled={disabled}
+        onChange={(at) => onChange({ ...t, ...at })}
+      />
+      <ol className="sched-text auto-roles">
+        {t.roles.map((r, i) => {
+          const set = (next: Partial<typeof r>) =>
+            onChange({
+              ...t,
+              roles: t.roles.map((x, j) => (j === i ? { ...x, ...next } : x)),
+            });
+          return (
+            <li key={i} className="auto-role" aria-label={`${i + 1} 組目`}>
+              <EmojiField
+                id={`${id}-r${i}-emoji`}
+                label="絵文字"
+                value={r.emoji}
+                placeholder="👍"
+                list={emojiList}
+                disabled={disabled}
+                onChange={(emoji) => set({ emoji })}
+              />
+              <RoleField
+                id={`${id}-r${i}-role`}
+                value={r.role_id}
+                roles={roles}
+                disabled={disabled}
+                onChange={(role_id) => set({ role_id })}
+              />
+              <button
+                type="button"
+                className="icon-btn"
+                title="この組を外す"
+                aria-label={`${i + 1} 組目を外す`}
+                disabled={disabled || t.roles.length <= 1}
+                onClick={() =>
+                  onChange({ ...t, roles: t.roles.filter((_, j) => j !== i) })
+                }
+              >
+                <Icon.close />
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      <div className="sched-text sched-add">
+        <button
+          type="button"
+          className="btn btn-sm"
+          disabled={disabled || t.roles.length >= AUTOMATION_REACTION_ROLES_MAX}
+          onClick={() =>
+            onChange({ ...t, roles: [...t.roles, { emoji: "", role_id: "" }] })
+          }
+        >
+          <Icon.plus size={14} />
+          絵文字とロールの組
+        </button>
+      </div>
+    </>
+  );
+}
+
+/** メッセージの指定。空と、読めない書きかけは、そのまま message_id に持つ。 */
+function MessageLinkField({
+  id,
+  guildId,
+  channelId,
+  messageId,
+  placeholder,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  guildId: string;
+  channelId: string;
+  messageId: string;
+  placeholder: string;
+  disabled: boolean;
+  onChange: (at: { channel_id: string; message_id: string }) => void;
+}) {
+  return (
+    <div className="field sched-text">
+      <label htmlFor={id}>メッセージのリンク</label>
+      <input
+        id={id}
+        className="input mono"
+        value={
+          isId(messageId)
+            ? `https://discord.com/channels/${guildId}/${channelId}/${messageId}`
+            : messageId
+        }
+        placeholder={placeholder}
+        disabled={disabled}
+        onChange={(e) => {
+          const text = e.target.value;
+          const link = parseMessageLink(text);
+          onChange(
+            link?.guild_id === guildId
+              ? { channel_id: link.channel_id, message_id: link.message_id }
+              : { channel_id: channelId, message_id: text.trim() ? text : "" },
+          );
+        }}
+      />
+      <p className="field-hint">
+        Discord
+        でメッセージを右クリック（長押し）して「メッセージリンクをコピー」で取れます。
+      </p>
+    </div>
+  );
+}
+
+function RoleField({
+  id,
+  value,
+  roles,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  roles: AutomationOptions["roles"] | null;
+  disabled: boolean;
+  onChange: (roleId: string) => void;
+}) {
+  const role = roles?.find((r) => r.id === value);
   return (
     <div className="field">
-      <label htmlFor={`${id}-role`}>ロール</label>
+      <label htmlFor={id}>ロール</label>
       <Select
-        id={`${id}-role`}
-        value={x.role_id}
+        id={id}
+        value={value}
         disabled={disabled || roles === null}
-        onValueChange={(role_id) => onChange({ ...x, role_id })}
+        onValueChange={onChange}
       >
         <option value="">
           {roles === null ? "読み込み中…" : "選んでください"}
         </option>
-        {x.role_id && roles !== null && !role && (
-          <option value={x.role_id}>見つからないロール（{x.role_id}）</option>
+        {value && roles !== null && !role && (
+          <option value={value}>見つからないロール（{value}）</option>
         )}
         {(roles ?? []).map((r) => (
           <option key={r.id} value={r.id} disabled={r.problem !== null}>

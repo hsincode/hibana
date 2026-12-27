@@ -402,10 +402,10 @@ export const MODEL_PRESETS = [
   },
   // Refuseless (`REFUSELESS_API_KEY`), an OpenAI-compatible Chat Completions
   // endpoint. The wire ids are the ones its `GET /v1/models` listed on
-  // 2026-10-23 (the Abliterated Fast one on 2026-11-24). Its
-  // `reasoning_effort` takes only off (none) / low / high / max, and the GLM
-  // models cannot turn reasoning off: `llm.ts` maps the stored effort onto
-  // that set.
+  // 2026-10-23 (the Abliterated Fast one on 2026-11-24; GLM 5.4, Kimi and Qwen
+  // on 2026-12-27). Its `reasoning_effort` takes only off (none) / low / high /
+  // max, and the GLM and Kimi models cannot turn reasoning off: `llm.ts` maps
+  // the stored effort onto that set.
   {
     id: "refuseless-glm-5.3",
     provider: "refuseless",
@@ -433,6 +433,27 @@ export const MODEL_PRESETS = [
     model: "deepseek-v4.1-flash-abliterated-fast",
     name: "DeepSeek V4.1 Flash Abliterated Fast",
     label: "Refuseless / DeepSeek V4.1 Flash Abliterated Fast",
+  },
+  {
+    id: "refuseless-glm-5.4",
+    provider: "refuseless",
+    model: "glm-5.4-abliterated",
+    name: "GLM 5.4 Abliterated",
+    label: "Refuseless / GLM 5.4 Abliterated",
+  },
+  {
+    id: "refuseless-kimi-k3.1-pro",
+    provider: "refuseless",
+    model: "kimi-k3.1-pro-abliterated",
+    name: "Kimi K3.1 Pro Abliterated",
+    label: "Refuseless / Kimi K3.1 Pro Abliterated",
+  },
+  {
+    id: "refuseless-qwen4-35b",
+    provider: "refuseless",
+    model: "qwen4-35b-abliterated",
+    name: "Qwen4 35B Abliterated",
+    label: "Refuseless / Qwen4 35B Abliterated",
   },
 ] as const;
 

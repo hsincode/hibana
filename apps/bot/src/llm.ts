@@ -878,11 +878,12 @@ export class LlmClient {
       } else if (effort && selection.provider === "refuseless") {
         // Refuseless takes `reasoning_effort` off (or none) / low / high / max
         // and answers 400 to anything else; `wireEffort` already turned medium
-        // into high and xhigh into max. Its GLM models cannot turn reasoning
-        // off (400 as well), so none runs them at low, the cheapest they take.
+        // into high and xhigh into max. Its GLM and Kimi models cannot turn
+        // reasoning off (400 as well), so none runs them at low, the cheapest
+        // they take; DeepSeek and Qwen can.
         // No `thinking` field: the effort alone sets the reasoning there.
         body.reasoning_effort =
-          effort === "none" && !/deepseek/.test(selection.model)
+          effort === "none" && !/deepseek|qwen/.test(selection.model)
             ? "low"
             : effort;
       } else if (effort) {

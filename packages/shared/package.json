@@ -27,6 +27,10 @@
       "types": "./src/schedules.ts",
       "default": "./dist/schedules.js"
     },
+    "./automations": {
+      "types": "./src/automations.ts",
+      "default": "./dist/automations.js"
+    },
     "./exports": {
       "types": "./src/exports.ts",
       "default": "./dist/exports.js"
@@ -41,6 +45,6 @@
   },
   "scripts": {
     "typecheck": "bun check",
-    "build": "bun build src/audit.ts src/billing.ts src/budget.ts src/catalog.ts src/exports.ts src/mcp.ts src/schedules.ts src/settings.ts --target=bun --outdir=dist --packages=external"
+    "build": "bun build src/audit.ts src/automations.ts src/billing.ts src/budget.ts src/catalog.ts src/exports.ts src/mcp.ts src/schedules.ts src/settings.ts --root src --target=bun --outdir=dist --packages=external"
   }
 }

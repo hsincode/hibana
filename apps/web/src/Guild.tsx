@@ -16,6 +16,7 @@ import {
 } from "./api";
 import { AgentSections, guildEffective } from "./Agent";
 import { GuildArtifacts } from "./Artifacts";
+import { GuildAutomations } from "./Automations";
 import { GuildData } from "./Data";
 import { GuildSchedules } from "./Schedules";
 import { GuildSwitcher } from "./GuildSwitcher";
@@ -49,7 +50,7 @@ import {
 
 /* ============================================================
    サーバー設定
-   1 つのサーバーを 7 ページに分けて見せる。設定の読み込みと保存のキューは
+   1 つのサーバーを 8 ページに分けて見せる。設定の読み込みと保存のキューは
    ここで 1 度だけ持ち、ページを行き来しても保存中の変更や書きかけの文章が残るようにする。
    ============================================================ */
 export function GuildPage() {
@@ -207,7 +208,7 @@ export function GuildPage() {
               />
             )}
           </div>
-          {/* 7 ページのタブ帯。どの幅でも出す（サイドバーは無い、#204）。 */}
+          {/* 8 ページのタブ帯。どの幅でも出す（サイドバーは無い、#204）。 */}
           <nav className="guild-tabs" aria-label="サーバーのページ">
             {GUILD_PAGES.map((p) => (
               <NavLink key={p.path} to={guildPath(id, p.path)} end>
@@ -284,6 +285,9 @@ export function GuildPage() {
         )}
         {page.path === "schedules" && (
           <GuildSchedules key={id} guildId={id} push={push} />
+        )}
+        {page.path === "automations" && (
+          <GuildAutomations key={id} guildId={id} push={push} />
         )}
         {page.path === "data" && (
           <GuildData key={id} guildId={id} push={push} />

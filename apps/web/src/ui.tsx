@@ -26,6 +26,7 @@ import {
   Search,
   Server,
   SlidersHorizontal,
+  SmilePlus,
   Sparkles,
   Sun,
   Trash2,
@@ -33,6 +34,7 @@ import {
   Users,
   Volume2,
   X,
+  Zap,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -104,6 +106,8 @@ export const Icon = {
   box: icon(Package),
   clock: icon(AlarmClock),
   sound: icon(Volume2),
+  bolt: icon(Zap),
+  smile: icon(SmilePlus),
   grid: icon(LayoutGrid),
   user: icon(UserRound),
   users: icon(Users),
@@ -144,7 +148,7 @@ export const Icon = {
   ),
 };
 
-/** サーバー設定の 7 ページの印（nav.ts の `path` で引く）。 */
+/** サーバー設定の 8 ページの印（nav.ts の `path` で引く）。 */
 export const GUILD_PAGE_ICON: Record<string, ReactNode> = {
   "": <Icon.agent />,
   tools: <Icon.sliders />,
@@ -152,6 +156,7 @@ export const GUILD_PAGE_ICON: Record<string, ReactNode> = {
   skills: <Icon.skill />,
   artifacts: <Icon.box />,
   schedules: <Icon.clock />,
+  automations: <Icon.bolt />,
   data: <Icon.download />,
 };
 

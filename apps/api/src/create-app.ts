@@ -42,6 +42,7 @@ import {
   authorizeUrl,
   canManageGuild,
   exchangeCode,
+  fetchAutomationOptions,
   fetchBotGuilds,
   fetchGuildChannels,
   fetchMe,
@@ -50,6 +51,11 @@ import {
   type DiscordChannel,
   type DiscordGuild,
 } from "./discord";
+import {
+  automationsSchema,
+  type Automation,
+  type AutomationOptions,
+} from "@hibana/shared/automations";
 import {
   scheduleAssetsReportSchema,
   schedulesSchema,
@@ -190,6 +196,7 @@ async function loadSnapshot(
     .filter((c) => c.result === null)
     .sort((a, b) => a.id - b.id);
   const schedules = await store.allSchedules();
+  const automations = await store.allAutomations();
   const mcp_servers = await mcpServers.snapshot();
   const versionAfter = await store.version();
   const body: CachedSnapshot = {
@@ -207,6 +214,7 @@ async function loadSnapshot(
     skill_commands,
     workspace_export_commands,
     schedules,
+    automations,
     mcp_servers,
     chatgpt_available: (await chatgpt?.available()) ?? false,
   };
@@ -233,7 +241,31 @@ export type AppHooks = {
   >;
   /** A server's text channels, in place of Discord's REST API. */
   listChannels?: (guildId: string) => Promise<DiscordChannel[]>;
+  /** A server's roles, voice channels and emojis, in place of Discord's REST API. */
+  automationOptions?: (guildId: string) => Promise<AutomationOptions>;
 };
+
+/** Why a list of automations may not be saved with the roles it names (#234).
+ *  The bot checks them again before it acts: a role can change later. */
+function refuseAutomationRoles(
+  automations: Automation[],
+  roles: AutomationOptions["roles"],
+): string | null {
+  const byId = new Map(roles.map((r) => [r.id, r]));
+  for (const { actions } of automations)
+    for (const action of actions) {
+      if (action.type !== "add_role" && action.type !== "remove_role") continue;
+      const role = byId.get(action.role_id);
+      // @everyone is not in the list either.
+      if (!role)
+        return `ロール（${action.role_id}）がこのサーバーに見つかりません`;
+      if (role.problem === "managed")
+        return `ロール「${role.name}」は連携サービスが管理しているので、自動アクションでは扱えません`;
+      if (role.problem)
+        return `ロール「${role.name}」は管理系の権限を持つので、自動アクションでは扱えません`;
+    }
+  return null;
+}
 
 /** What the bot last reported of the asset files on its host. */
 type StoredScheduleAssets = {
@@ -321,6 +353,9 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
   );
   const mcpServers = new McpServers(store, env.sessionSecret);
   const now = hooks.now ?? Date.now;
+  const automationOptions =
+    hooks.automationOptions ??
+    ((guildId: string) => fetchAutomationOptions(env, guildId));
   const costReport = new CostReport(
     env.anthropicAdminKey,
     hooks.anthropicFetch,
@@ -1134,6 +1169,119 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
             version,
             snapshot_version: version,
           };
+        },
+      )
+      .get("/api/guilds/:id/automations", async ({ cookie, set, params }) => {
+        const s = await requireSession(cookieSid(cookie as never));
+        if (!s) {
+          set.status = 401;
+          return { error: "unauthorized" };
+        }
+        const access = await guildAccess(
+          env,
+          hooks,
+          s.access_token,
+          params.id,
+          s.role,
+        );
+        if (!access.open) {
+          set.status = 404;
+          return { error: "guild not found" };
+        }
+        return {
+          automations: await store.getAutomations(params.id),
+          can_edit: access.manage,
+        };
+      })
+      .put(
+        "/api/guilds/:id/automations",
+        async ({ cookie, set, params, body }) => {
+          const s = await requireSession(cookieSid(cookie as never));
+          if (!s) {
+            set.status = 401;
+            return { error: "unauthorized" };
+          }
+          const access = await guildAccess(
+            env,
+            hooks,
+            s.access_token,
+            params.id,
+            s.role,
+          );
+          if (!access.open) {
+            set.status = 404;
+            return { error: "guild not found" };
+          }
+          // Like every server setting, only those who manage the server
+          // (#166, #234).
+          if (!access.manage) {
+            set.status = 403;
+            return { error: MANAGE_REQUIRED };
+          }
+          const parsed = automationsSchema.safeParse(
+            body && typeof body === "object"
+              ? (body as { automations?: unknown }).automations
+              : undefined,
+          );
+          if (!parsed.success) {
+            set.status = 400;
+            return {
+              error: parsed.error.issues
+                .map((i) => `${i.path.join(".")}: ${i.message}`)
+                .join("; "),
+            };
+          }
+          const usesRoles = parsed.data.some((a) =>
+            a.actions.some(
+              (x) => x.type === "add_role" || x.type === "remove_role",
+            ),
+          );
+          if (usesRoles) {
+            let options: AutomationOptions;
+            try {
+              options = await automationOptions(params.id);
+            } catch {
+              // Not saved unchecked.
+              set.status = 502;
+              return {
+                error:
+                  "Discord からロールの一覧を取れず、確かめられないので保存していません",
+              };
+            }
+            const refused = refuseAutomationRoles(parsed.data, options.roles);
+            if (refused) {
+              set.status = 400;
+              return { error: refused };
+            }
+          }
+          await store.putAutomations(params.id, parsed.data);
+          await publish();
+          const version = await store.version();
+          return {
+            automations: await store.getAutomations(params.id),
+            version,
+            snapshot_version: version,
+          };
+        },
+      )
+      .get(
+        "/api/guilds/:id/automation-options",
+        async ({ cookie, set, params }) => {
+          const s = await requireSession(cookieSid(cookie as never));
+          if (!s) {
+            set.status = 401;
+            return { error: "unauthorized" };
+          }
+          if (!(await guildOk(env, hooks, s.access_token, params.id, s.role))) {
+            set.status = 404;
+            return { error: "guild not found" };
+          }
+          try {
+            return await automationOptions(params.id);
+          } catch {
+            set.status = 502;
+            return { error: "could not list the server's roles" };
+          }
         },
       )
       .put("/internal/schedule-assets", async ({ request, set, body }) => {

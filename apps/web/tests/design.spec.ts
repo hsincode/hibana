@@ -3193,9 +3193,14 @@ test("a persona preset saves when picked, and a custom one when its text is save
   await pick("橘シェリー");
   await expect.poll(sent).toEqual([{ persona: "sherry" }]);
   await expect(text).toHaveCount(0);
+  const icon = page.locator(".persona-pick img");
+  await expect
+    .poll(() => icon.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBe(512);
 
   // Opening the box saves nothing, and an empty text cannot be saved.
   await pick("カスタム");
+  await expect(icon).toHaveCount(0);
   await expect(save).toBeDisabled();
   await text.fill("あなたは秋です。");
   await save.click();

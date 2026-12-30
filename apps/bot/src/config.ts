@@ -8,6 +8,7 @@ import {
   WORKSPACE_PROVIDER,
   canonicalModel,
 } from "@hibana/shared/catalog";
+import { modelEffort } from "@hibana/shared/settings";
 import { SIZE_GUIDELINES, type SizeGuideline } from "./workflow/prompts";
 
 export type Selection = {
@@ -39,24 +40,18 @@ const providers: Record<string, [string, string]> = {
     MODEL_PRESETS.find((m) => m.provider === "refuseless")!.model,
   ],
   ...Object.fromEntries(
-    [
-      "claude_kiro",
-      "claude_max",
-      "codex_gemini",
-      "grok_free",
-      "grok_heavy",
-      "codex_plus",
-      "codex_pro",
-    ].map((p) => [
-      p,
-      [
-        "https://codex-everywhere.com/v1",
-        // Catalog lists Sol first for the Plus picker; env default is Plus Luna.
-        p === "codex_plus"
-          ? "gpt-6-luna"
-          : MODEL_PRESETS.find((m) => m.provider === p)!.model,
+    ["codex_gemini", "grok_free", "grok_heavy", "codex_plus", "codex_pro"].map(
+      (p) => [
+        p,
+        [
+          "https://codex-everywhere.com/v1",
+          // Catalog lists Sol first for the Plus picker; env default is Plus Luna.
+          p === "codex_plus"
+            ? "gpt-6-luna"
+            : MODEL_PRESETS.find((m) => m.provider === p)!.model,
+        ],
       ],
-    ]),
+    ),
   ),
   custom: ["", ""],
 };
@@ -163,11 +158,7 @@ export function recommendedEffort(
   provider: string,
 ): string | undefined {
   if (model === "ox-alpha-free") return undefined;
-  // Opus 5.6: the level its prompting guide says to start from (#224). Keep
-  // in step with `modelEffort` in packages/shared/src/settings.ts.
-  if (/fable|opus-5-6/.test(model)) return "medium";
-  if (/gpt-|deepseek/.test(model)) return "max";
-  return "high";
+  return modelEffort(model);
 }
 export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
   const provider = (
@@ -180,13 +171,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
   for (const [id, [base]] of Object.entries(providers)) {
     const prefix = id.toUpperCase();
     const aliases =
-      id === "claude_kiro"
-        ? env.ANTHROPIC_AUTH_TOKEN
-        : id === "codex_gemini"
-          ? env.GEMINI_API_KEY
-          : id === "codex_pro"
-            ? (env.CODEX_PRO_POOL_API_KEY ?? env.CODEX_PRO_POOL)
-            : undefined;
+      id === "codex_gemini"
+        ? env.GEMINI_API_KEY
+        : id === "codex_pro"
+          ? (env.CODEX_PRO_POOL_API_KEY ?? env.CODEX_PRO_POOL)
+          : undefined;
     const apiKey =
       env[`${prefix}_API_KEY`] ??
       aliases ??

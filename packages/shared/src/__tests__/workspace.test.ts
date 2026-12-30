@@ -86,7 +86,7 @@ test("the Workspace presets are unpublished, Premium-floor and server-shared, Ha
   expect(row.selection).toEqual({
     provider: WORKSPACE_PROVIDER,
     model: "claude-haiku-5-5",
-    effort: "high",
+    effort: "medium",
   });
   // Each provider + model pair still names exactly one preset.
   const pairs = MODEL_PRESETS.map((p) => `${p.provider} ${p.model}`);
@@ -170,7 +170,7 @@ test("Ultra applies to Workspace only on Haiku 5.5", () => {
       { off: "off", on: "on", ultra: "ultra", multi: "multi" },
     ],
     [
-      { provider: "claude_max", model: "claude-opus-5-5" },
+      { provider: "codex_pro", model: "gpt-6.1-sol" },
       { off: "off", on: "on", ultra: "ultra", multi: "multi" },
     ],
     [null, { off: "off", on: "on", ultra: "ultra", multi: "multi" }],
@@ -243,8 +243,8 @@ test("a Workspace preset cannot be a fixed subagent or role model, and a saved o
   expect(isChildPresetId("not-a-model")).toBe(false);
   for (const id of [
     "sol",
-    "opus-5",
-    "fable-5",
+    "sol",
+    "anthropic-fable-5-2",
     "anthropic-haiku-5-5",
     "plus-6-luna",
   ]) {
@@ -280,7 +280,7 @@ test("a Workspace preset cannot be a fixed subagent or role model, and a saved o
       effort: { mode: "fixed" as const, effort: "low" as const },
     },
     reviewer: {
-      model: { mode: "fixed" as const, preset: "fable-5" },
+      model: { mode: "fixed" as const, preset: "anthropic-fable-5-2" },
       effort: { mode: "default" as const },
     },
   };
@@ -295,7 +295,7 @@ test("a Workspace preset cannot be a fixed subagent or role model, and a saved o
   });
   expect(guild.multi_agent_roles!.reviewer.model).toEqual({
     mode: "fixed",
-    preset: "fable-5",
+    preset: "anthropic-fable-5-2",
   });
   const user = normalizeUserOverride({
     ...emptyUserOverride(),
@@ -327,9 +327,9 @@ test("PROVIDER=anthropic_workspace seeds Haiku", () => {
   expect(row.selection).toEqual({
     provider: WORKSPACE_PROVIDER,
     model: "claude-haiku-5-5",
-    effort: "high",
+    effort: "medium",
   });
-  expect(row.effort).toBe("high");
+  expect(row.effort).toBe("medium");
   expect(
     settingsDefaults({
       PROVIDER: "ANTHROPIC_WORKSPACE",
@@ -345,6 +345,6 @@ test("PROVIDER=anthropic_workspace seeds Haiku", () => {
   expect(settingsDefaults({}).selection).toEqual({
     provider: "codex_plus",
     model: "gpt-6-luna",
-    effort: "max",
+    effort: "medium",
   });
 });

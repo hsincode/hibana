@@ -14,9 +14,9 @@ const catalog = {
     },
     {
       id: "claude",
-      provider: "kiro",
+      provider: "anthropic",
       model: "Claude Opus",
-      label: "Claude Kiro / Claude Opus",
+      label: "Anthropic / Claude Opus",
       published: true,
     },
   ],
@@ -41,9 +41,9 @@ async function mockSyncApi(page: Page, { syncResponseDelayMs = 0 } = {}) {
       selection: {
         provider: "deepseek",
         model: "DeepSeek V4",
-        effort: "medium",
+        effort: "low",
       },
-      effort: "medium",
+      effort: "low",
     } as Record<string, unknown>,
     appSettings: emptyAppSettings() as Record<string, unknown>,
   };

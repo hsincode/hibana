@@ -439,7 +439,7 @@ describe("stream protocol adapters", () => {
     expect(result.usage.total_tokens).toBe(12);
   });
   test("Anthropic preserves thinking/signatures, fragmented tool JSON and usage", async () => {
-    const cfg = config({ CLAUDE_MAX_API_KEY: "separate-key" });
+    const cfg = config({ ANTHROPIC_API_KEY: "separate-key" });
     const llm = new LlmClient(cfg, async () =>
       sse(
         [
@@ -498,7 +498,7 @@ describe("stream protocol adapters", () => {
       ),
     );
     const result = await llm.complete(
-      { provider: "claude_max", model: "claude-fable-5-1" },
+      { provider: "anthropic", model: "claude-fable-5-1" },
       [],
       [],
     );

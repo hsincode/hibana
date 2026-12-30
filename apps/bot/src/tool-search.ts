@@ -7,9 +7,7 @@ import { TASK_STOP_TOOL, WORKFLOW_TOOL } from "./workflow/prompts";
 // still sent; the ones marked `defer_loading` stay out of the model's context
 // until a search returns them, and the API expands them inline after the
 // cached prefix, so the prefix is not rewritten. Only the `anthropic`
-// provider: Claude Max's gateway is not verified to pass server tools (the
-// same reason its web search stays on Exa), and other providers have no such
-// tool. Source: https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool
+// provider: the others have no such tool. Source: https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool
 
 export const TOOL_SEARCH = {
   type: "tool_search_tool_bm25_20251119",

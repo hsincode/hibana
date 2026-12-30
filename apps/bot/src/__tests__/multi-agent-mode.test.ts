@@ -1037,7 +1037,7 @@ test("per-role overrides pick the reviewer's model and effort without changing o
       "g1",
       {
         multi_agent_roles: {
-          reviewer: { model: { mode: "fixed", preset: "fable-5" } },
+          reviewer: { model: { mode: "fixed", preset: "anthropic-fable-5-2" } },
         },
       },
       "u1",

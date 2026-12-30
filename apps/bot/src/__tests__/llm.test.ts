@@ -12,7 +12,8 @@ import {
   nativeSearchFor,
 } from "../llm";
 import { Agent } from "../agent";
-import { loadConfig } from "../config";
+import { MODEL_PRESETS, modelEfforts } from "@hibana/shared/catalog";
+import { loadConfig, recommendedEffort } from "../config";
 import type { Message, ToolDef, Context, Json } from "../types";
 const tool: ToolDef = {
   type: "function",
@@ -124,13 +125,53 @@ describe("provider adapters", () => {
     expect(wireEffort("claude-fable-5-5", "none")).toBe("low");
     expect(wireEffort("claude-opus-5", "none")).toBe("none");
     expect(wireEffort("gpt-6.1-sol", "ultra")).toBe("max");
+    // Gemini 4: thinking is always on, `minimal` is Helium's alone, and
+    // Carbon stops at high.
+    for (const [model, off, top] of [
+      ["gemini-4-carbon", "low", "high"],
+      ["gemini-4-neon", "low", "xhigh"],
+      ["gemini-helium", "minimal", "xhigh"],
+      ["gemini-4-hydrogen", "low", "xhigh"],
+    ] as const) {
+      expect(wireEffort(model, "none")).toBe(off);
+      for (const effort of ["low", "medium", "high"])
+        expect(wireEffort(model, effort)).toBe(effort);
+      for (const effort of ["xhigh", "max", "ultra"])
+        expect(wireEffort(model, effort)).toBe(top);
+      expect(outputBudget(model, "high", 8192)).toBe(32768);
+    }
+    expect(wireEffort("gemini-3.7-flash", "xhigh")).toBe("high");
+    // Every level a picker offers for a preset runs as itself, and the
+    // recommended one is among them.
+    for (const { model, provider } of MODEL_PRESETS) {
+      const efforts = modelEfforts(model, provider);
+      for (const effort of efforts)
+        expect(wireEffort(model, effort)).toBe(
+          model === "gemini-helium" && effort === "none" ? "minimal" : effort,
+        );
+      expect(efforts).toContain(recommendedEffort(model, provider) as never);
+    }
+    // Thinking is always on: none runs as low.
+    for (const model of ["gpt-6.1-sol", "gpt-6.3-astra", "grok-4.6"])
+      expect(wireEffort(model, "none")).toBe("low");
+    for (const model of ["gpt-6-luna", "gpt-6.1-terra", "deepseek-flash"])
+      expect(wireEffort(model, "none")).toBe("none");
+    expect(wireEffort("deepseek-flash", "medium")).toBe("high");
+    expect(modelEfforts("claude-haiku-5-5", "anthropic")).toContain("none");
+    expect(modelEfforts("claude-haiku-5-5", "anthropic_workspace")).toEqual([
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+    ]);
     expect(outputBudget("gemini-3.8-flash", "high", 8192)).toBe(32768);
     expect(outputBudget("gpt-6.1-sol", "max", 100000)).toBe(65536);
     expect(protocolFor({ provider: "codex_plus", model: "gpt-6-luna" })).toBe(
       "chat",
     );
     expect(
-      protocolFor({ provider: "claude_max", model: "claude-fable-5-1" }),
+      protocolFor({ provider: "anthropic", model: "claude-fable-5-1" }),
     ).toBe("anthropic");
     expect(protocolFor({ provider: "openai", model: "gpt-6-astra" })).toBe(
       "responses",
@@ -429,7 +470,7 @@ test("provider requests enable parallel function calls without changing reasonin
       },
     ],
     [
-      "claude_max",
+      "anthropic",
       "claude-fable-5-1",
       { content: [{ type: "text", text: "ok" }] },
     ],
@@ -440,7 +481,7 @@ test("provider requests enable parallel function calls without changing reasonin
       LLM_BASE_URL: "https://example.com",
       LLM_API_KEY: "fixture",
       OPENAI_API_KEY: "fixture",
-      CLAUDE_MAX_API_KEY: "fixture",
+      ANTHROPIC_API_KEY: "fixture",
     });
     let body: Json = {};
     const client = new LlmClient(cfg, async (_url, init) => {
@@ -452,12 +493,12 @@ test("provider requests enable parallel function calls without changing reasonin
       [{ role: "user", content: "Use tools" }],
       [tool],
     );
-    if (provider === "claude_max") {
+    if (provider === "anthropic") {
       // Anthropic enables parallel tool use by default; OpenAI-only fields
       // would be invalid on /messages.
       expect(body.parallel_tool_calls).toBeUndefined();
       expect(body.tool_choice).toBeUndefined();
-      expect(body.thinking).toEqual({ type: "adaptive" });
+      expect(body.thinking).toMatchObject({ type: "adaptive" });
       expect(body.output_config).toEqual({ effort: "low" });
       expect(body.temperature).toBeUndefined();
     } else {
@@ -484,14 +525,14 @@ test("Service Tier reaches OpenAI chat and Responses and Codex gateways but stay
     ["codex_plus", "gpt-6.1-sol"],
     ["codex_pro", "gpt-6.1-sol"],
     ["deepseek", "deepseek-flash"],
-    ["claude_max", "claude-fable-5-1"],
+    ["anthropic", "claude-fable-5-1"],
   ]) {
     const cfg = loadConfig({
       OPENAI_API_KEY: "fixture",
       CODEX_PLUS_API_KEY: "fixture",
       CODEX_PRO_API_KEY: "fixture",
       DEEPSEEK_API_KEY: "fixture",
-      CLAUDE_MAX_API_KEY: "fixture",
+      ANTHROPIC_API_KEY: "fixture",
     });
     let body: Json = {};
     const client = new LlmClient(cfg, async (_url, init) => {
@@ -527,16 +568,16 @@ test("Service Tier reaches OpenAI chat and Responses and Codex gateways but stay
   }
 });
 
-test("Opus 5.5 and Sonnet 5.5 / 5.6 get adaptive thinking instead of a fixed budget on Kiro and Claude Max", async () => {
+test("Opus 5.5 and Sonnet 5.5 / 5.6 get adaptive thinking instead of a fixed budget, also behind a compatible endpoint", async () => {
   for (const [provider, model] of [
-    ["claude_kiro", "claude-opus-5-5"],
-    ["claude_max", "claude-opus-5-5"],
-    ["claude_kiro", "claude-sonnet-5-5"],
-    ["claude_kiro", "claude-sonnet-5-6"],
+    ["openrouter", "claude-opus-5-5"],
+    ["anthropic", "claude-opus-5-5"],
+    ["openrouter", "claude-sonnet-5-5"],
+    ["openrouter", "claude-sonnet-5-6"],
   ] as const) {
     const cfg = loadConfig({
-      CLAUDE_KIRO_API_KEY: "fixture",
-      CLAUDE_MAX_API_KEY: "fixture",
+      OPENROUTER_API_KEY: "fixture",
+      ANTHROPIC_API_KEY: "fixture",
     });
     let body: Json = {};
     const client = new LlmClient(cfg, async (_url, init) => {
@@ -555,7 +596,7 @@ test("Opus 5.5 and Sonnet 5.5 / 5.6 get adaptive thinking instead of a fixed bud
         [{ role: "user", content: "Hello" }],
         [],
       );
-      expect(body.thinking).toEqual({ type: "adaptive" });
+      expect(body.thinking).toMatchObject({ type: "adaptive" });
       expect(body.output_config).toEqual({ effort: wire });
       expect(body.reasoning_effort).toBeUndefined();
     }
@@ -671,14 +712,14 @@ test("Refuseless gets Chat Completions with only the reasoning efforts it accept
     expect(body.tools).toEqual([tool]);
     expect(body.service_tier).toBeUndefined();
   }
-  // Without a stored effort the recommended one applies: max for DeepSeek
-  // (as on DeepSeek's own API), high otherwise.
+  // Without a stored effort the recommended one applies: medium, which both
+  // run as high.
   await client.complete(
     { provider: "refuseless", model: "deepseek-v4.1-flash-abliterated" },
     [{ role: "user", content: "Hello" }],
     [],
   );
-  expect(body.reasoning_effort).toBe("max");
+  expect(body.reasoning_effort).toBe("high");
   await client.complete(
     { provider: "refuseless", model: "glm-5.3-abliterated" },
     [{ role: "user", content: "Hello" }],
@@ -896,8 +937,8 @@ test("PROVIDER=refuseless defaults to its first preset and keeps its key to itse
   ).toBe("");
 });
 
-test("Claude Max caches the system prefix and reports cache reads and writes", async () => {
-  const cfg = loadConfig({ CLAUDE_MAX_API_KEY: "fixture" });
+test("Anthropic caches the system prefix and reports cache reads and writes", async () => {
+  const cfg = loadConfig({ ANTHROPIC_API_KEY: "fixture" });
   let body: Json = {};
   const client = new LlmClient(cfg, async (_url, init) => {
     body = JSON.parse(String(init?.body));
@@ -912,7 +953,7 @@ test("Claude Max caches the system prefix and reports cache reads and writes", a
     });
   });
   const { usage } = await client.complete(
-    { provider: "claude_max", model: "claude-fable-5-1" },
+    { provider: "anthropic", model: "claude-fable-5-1" },
     [
       { role: "system", content: "Stable rules" },
       { role: "user", content: "Hello" },
@@ -1071,9 +1112,8 @@ describe("prompt cache routing", () => {
 });
 
 describe("Anthropic server-side web tools (#46)", () => {
-  const cfg = () =>
-    loadConfig({ ANTHROPIC_API_KEY: "fixture", CLAUDE_MAX_API_KEY: "fixture" });
-  test("exa auto selects provider-native search for the Anthropic API but not Claude Max", () => {
+  const cfg = () => loadConfig({ ANTHROPIC_API_KEY: "fixture" });
+  test("exa auto selects provider-native search for the Anthropic API", () => {
     expect(
       nativeSearchFor(
         { provider: "anthropic", model: "claude-sonnet-5-5" },
@@ -1088,13 +1128,6 @@ describe("Anthropic server-side web tools (#46)", () => {
         true,
       ),
     ).toBe(true);
-    expect(
-      nativeSearchFor(
-        { provider: "claude_max", model: "claude-opus-5-5" },
-        "auto",
-        true,
-      ),
-    ).toBe(false);
     expect(
       nativeSearchFor(
         { provider: "anthropic", model: "claude-sonnet-5-5" },
@@ -1147,13 +1180,6 @@ describe("Anthropic server-side web tools (#46)", () => {
       { provider: "anthropic", model: "claude-sonnet-5-5" },
       [{ role: "user", content: "Hi" }],
       [tool],
-    );
-    expect(types()).toEqual([[undefined, "lookup", undefined]]);
-    await client.complete(
-      { provider: "claude_max", model: "claude-opus-5-5" },
-      [{ role: "user", content: "Hi" }],
-      [tool],
-      { nativeSearch: true },
     );
     expect(types()).toEqual([[undefined, "lookup", undefined]]);
   });

@@ -1,4 +1,9 @@
 import type { ServiceTier } from "@hibana/shared/settings";
+import {
+  REASONING_EFFORTS,
+  clampEffort,
+  type ReasoningEffort,
+} from "@hibana/shared/catalog";
 import type { Config, Selection } from "./config";
 import { recommendedEffort } from "./config";
 import {
@@ -47,28 +52,20 @@ export function wireEffort(
 ): string | undefined {
   if (!effort) return undefined;
   // Ultra is a local multi-agent mode, not a provider effort. Start from the
-  // strongest normal rung and let the existing model clamps choose its wire value.
+  // strongest normal rung and let the model's own efforts choose its wire value.
   if (effort === "ultra") effort = "max";
-  // These models cannot switch thinking off; the cheapest valid rung is low.
-  if (adaptiveOnlyClaude(model) && effort === "none") return "low";
-  if (model.includes("muse-spark"))
-    return effort === "none" ? "minimal" : effort === "max" ? "xhigh" : effort;
-  if (model.includes("ox-alpha") && model.startsWith("stealth/"))
-    return effort === "none" ? "minimal" : effort;
-  if (/gemini|grok-4\.5/.test(model))
-    return ["max", "xhigh"].includes(effort) ? "high" : effort;
-  if (/grok-4\.[67]/.test(model)) return effort === "max" ? "xhigh" : effort;
-  if (effort === "medium" && !/gpt-|grok|claude|gemini/.test(model))
-    return "high";
-  if (effort === "xhigh" && !/gpt-|claude/.test(model)) return "max";
-  return effort;
+  if (!(REASONING_EFFORTS as readonly string[]).includes(effort)) return effort;
+  const wire = clampEffort(effort as ReasoningEffort, model);
+  // These name their lowest, near-off level `minimal` and reject `none`.
+  return wire === "none" && /gemini|muse-spark|^stealth\/.*ox-alpha/.test(model)
+    ? "minimal"
+    : wire;
 }
 export function protocolFor(
   selection: Selection,
   nativeSearch = false,
 ): "chat" | "responses" | "anthropic" {
-  if (["claude_max", "anthropic"].includes(selection.provider))
-    return "anthropic";
+  if (selection.provider === "anthropic") return "anthropic";
   if (selection.provider === "deepseek" && nativeSearch) return "responses";
   if (selection.provider === "chatgpt") return "responses";
   if (selection.provider === "openai" && /^gpt-6/.test(selection.model))
@@ -76,8 +73,7 @@ export function protocolFor(
   return "chat";
 }
 // exa modes (#46): auto = the provider's own web search where it has one,
-// else Exa; on = Exa only; off = no web search at all. Claude Max stays on Exa
-// under auto: its gateway is not verified to pass server tools.
+// else Exa; on = Exa only; off = no web search at all.
 export function nativeSearchFor(s: Selection, mode: string, enabled: boolean) {
   return (
     enabled && mode === "auto" && ["deepseek", "anthropic"].includes(s.provider)
@@ -803,10 +799,9 @@ export class LlmClient {
       };
       headers["anthropic-version"] = "2023-06-01";
       headers["x-api-key"] = endpoint.apiKey;
-      // Anthropic's own API reads a Bearer token as OAuth; the gateway behind
-      // Claude Max accepts either header.
-      if (selection.provider === "anthropic") delete headers.Authorization;
-      if (options.nativeSearch && selection.provider === "anthropic")
+      // The API reads a Bearer token as OAuth.
+      delete headers.Authorization;
+      if (options.nativeSearch)
         (body.tools as Json[]).push(
           ...anthropicWebTools(
             selection.model,
@@ -822,25 +817,22 @@ export class LlmClient {
       );
       body.messages = referenced.turns;
       referencesRemoved = referenced.removed;
-      // Claude Max serves only 4.7+ models, which reject `budget_tokens` and
-      // sampling parameters; adaptive thinking plus effort is the only shape.
+      // The catalog's models reject `budget_tokens` and sampling parameters;
+      // adaptive thinking plus effort is the only shape.
       if (effort === "none") body.thinking = { type: "disabled" };
       else {
         body.thinking = { type: "adaptive" };
         if (effort) body.output_config = { effort };
-        // Anthropic's own API only: the gateway behind Claude Max has not
-        // been checked for the header or the field. `disabled` rejects it.
-        if (selection.provider === "anthropic") {
-          updates = PROGRESS_UPDATES.test(selection.model);
-          headers["anthropic-beta"] = [
-            THINKING_BINDING_BETA,
-            ...(updates ? [PROGRESS_UPDATES_BETA] : []),
-          ].join(",");
-          Object.assign(body.thinking as Json, {
-            block_binding: { prefix_mismatch_behavior: "drop_block" },
-            ...(updates && { display: "updates" }),
-          });
-        }
+        // `disabled` rejects the field.
+        updates = PROGRESS_UPDATES.test(selection.model);
+        headers["anthropic-beta"] = [
+          THINKING_BINDING_BETA,
+          ...(updates ? [PROGRESS_UPDATES_BETA] : []),
+        ].join(",");
+        Object.assign(body.thinking as Json, {
+          block_binding: { prefix_mismatch_behavior: "drop_block" },
+          ...(updates && { display: "updates" }),
+        });
       }
       // Top-level automatic caching moves a second breakpoint to the last
       // cacheable block each request, so tool loops reuse the previous prefix.
@@ -870,22 +862,19 @@ export class LlmClient {
         body.parallel_tool_calls = true;
       }
       if (effort && claude5(selection.model)) {
-        // The Kiro gateway maps `reasoning_effort` to a fixed thinking budget,
-        // which every Claude 5-series model rejects with HTTP 400. It forwards
-        // Anthropic's adaptive fields unchanged (verified against claude-opus-5-5).
+        // A Claude model behind a compatible endpoint (OpenRouter, custom). One
+        // that maps `reasoning_effort` to a fixed thinking budget gets HTTP 400
+        // from every Claude 5-series model, so Anthropic's adaptive fields are
+        // sent instead.
         body.thinking = { type: effort === "none" ? "disabled" : "adaptive" };
         if (effort !== "none") body.output_config = { effort };
       } else if (effort && selection.provider === "refuseless") {
         // Refuseless takes `reasoning_effort` off (or none) / low / high / max
         // and answers 400 to anything else; `wireEffort` already turned medium
-        // into high and xhigh into max. Its GLM and Kimi models cannot turn
-        // reasoning off (400 as well), so none runs them at low, the cheapest
-        // they take; DeepSeek and Qwen can.
+        // into high and xhigh into max, and none into low on its GLM and Kimi
+        // models, which cannot turn reasoning off (400 as well).
         // No `thinking` field: the effort alone sets the reasoning there.
-        body.reasoning_effort =
-          effort === "none" && !/deepseek|qwen/.test(selection.model)
-            ? "low"
-            : effort;
+        body.reasoning_effort = effort;
       } else if (effort) {
         if (effort !== "none" || /^gpt-/.test(selection.model))
           body.reasoning_effort = effort;

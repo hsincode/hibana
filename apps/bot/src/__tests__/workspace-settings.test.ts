@@ -102,8 +102,8 @@ const row = (
 });
 
 test("the Workspace key is its own: ANTHROPIC_API_KEY never fills it", () => {
-  // `ANTHROPIC_AUTH_TOKEN` is the Kiro key's alias in this bot.
-  const other = loadConfig(env({ ANTHROPIC_AUTH_TOKEN: "kiro-fixture" }));
+  // The SDK would read `ANTHROPIC_AUTH_TOKEN` by itself.
+  const other = loadConfig(env({ ANTHROPIC_AUTH_TOKEN: "other-fixture" }));
   expect(other.endpoints.anthropic_workspace).toEqual({
     baseUrl: "https://api.anthropic.com",
     apiKey: "",
@@ -172,7 +172,7 @@ test("the presets are a new choice only once they are published and the key is s
   ).toEqual({
     provider: WORKSPACE_PROVIDER,
     model: "claude-haiku-5-5",
-    effort: "high",
+    effort: "medium",
   });
   // Every member of that server then runs on the server's pick (#35, #208).
   expect(runtime.canUse("anthropic-workspace-haiku-5-5", "g1", "member")).toBe(
@@ -194,7 +194,7 @@ test("a state file from before the Workspace presets existed does not publish th
       ids.filter((id) => !WORKSPACE.includes(id));
     // What the version before #76 persisted: the whole snapshot, with the two
     // lists of a catalog that had no Workspace presets. The other presets are
-    // not at today's defaults either: opus-5-5 is published, anthropic-haiku-5-5
+    // not at today's defaults either: gemini-3.8-flash is published, anthropic-haiku-5-5
     // has no plan floor, and sol is unpublished and Premium.
     const stored = {
       guilds: {},
@@ -203,7 +203,9 @@ test("a state file from before the Workspace presets existed does not publish th
       blocked_users: [],
       user_roles: { owner: "premium" },
       unpublished_presets: [
-        ...others(unpublishedPresetIds({})).filter((id) => id !== "opus-5-5"),
+        ...others(unpublishedPresetIds({})).filter(
+          (id) => id !== "gemini-3.8-flash",
+        ),
         "sol",
       ],
       premium_presets: [
@@ -254,7 +256,9 @@ test("a state file from before the Workspace presets existed does not publish th
     expect(others(runtime.snapshot.premium_presets)).toEqual(
       stored.premium_presets,
     );
-    expect(runtime.snapshot.unpublished_presets).not.toContain("opus-5-5");
+    expect(runtime.snapshot.unpublished_presets).not.toContain(
+      "gemini-3.8-flash",
+    );
     expect(runtime.canSelect("anthropic-haiku-5-5", "member")).toBe(true);
     expect(runtime.canSelect("sol", "owner")).toBe(false);
     // The file is written back with them, and the next start adds nothing more.
@@ -294,7 +298,7 @@ test("configuration is valid without the key, and limits outside their range sto
   expect(defaults.selection).toEqual({
     provider: "codex_plus",
     model: "gpt-6-luna",
-    effort: "max",
+    effort: "medium",
   });
   expect(defaults.endpoints.anthropic_workspace!.apiKey).toBe("");
   expect(defaults.anthropicWorkspace).toEqual({
@@ -422,7 +426,7 @@ test("configuration is valid without the key, and limits outside their range sto
   expect(chosen.selection).toEqual({
     provider: WORKSPACE_PROVIDER,
     model: "claude-haiku-5-5",
-    effort: "high",
+    effort: "medium",
   });
   expect(
     loadConfig({
@@ -646,7 +650,7 @@ test("resolve turns Hibana's own delegation off for Workspace and reports Haiku 
     }),
   );
   expect(dm.resolve(undefined, "owner")).toMatchObject({
-    selection: { ...haiku, effort: "high" },
+    selection: { ...haiku, effort: "medium" },
     subagent_enabled: false,
     ultra_mode: false,
     multi_agent: false,
@@ -713,7 +717,7 @@ test("with the Workspace key and the presets published, what the other providers
     try {
       for (const selection of [
         { provider: "codex_plus", model: "gpt-6-luna" },
-        { provider: "claude_max", model: "claude-opus-5-5" },
+        { provider: "codex_pro", model: "gpt-6.1-sol" },
         { provider: "anthropic", model: "claude-haiku-5-5" },
       ])
         for (const mode of SUBAGENT_MODES) {
@@ -784,14 +788,14 @@ test("a child cannot be given a Workspace preset, and claude-haiku-5-5 by name s
   ).toEqual({
     provider: "anthropic",
     model: "claude-haiku-5-5",
-    effort: "high",
+    effort: "medium",
   });
   expect(
     selectChild(runtime, ctx, parent, { model: "anthropic-haiku-5-5" }),
   ).toEqual({
     provider: "anthropic",
     model: "claude-haiku-5-5",
-    effort: "high",
+    effort: "medium",
   });
   // Naming a Workspace preset is refused with the message an unknown id gets.
   for (const id of WORKSPACE)

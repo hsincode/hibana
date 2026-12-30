@@ -41,8 +41,8 @@ describe("budget fallback (#89)", () => {
   test("any selectable preset but Auto and Workspace may be the fallback (#146)", () => {
     expect(isBudgetFallbackPreset("anthropic-haiku-5-5")).toBe(true);
     expect(isBudgetFallbackPreset("anthropic-opus-5-5")).toBe(true);
-    expect(isBudgetFallbackPreset("max-opus-5-5")).toBe(true);
-    expect(isBudgetFallbackPreset("sonnet-5")).toBe(true);
+    expect(isBudgetFallbackPreset("pro-sol")).toBe(true);
+    expect(isBudgetFallbackPreset("gemini-3.7-flash")).toBe(true);
     expect(isBudgetFallbackPreset("ds-deepseek-flash")).toBe(true);
     expect(isBudgetFallbackPreset("anthropic-auto")).toBe(false);
     expect(isBudgetFallbackPreset("anthropic-workspace-haiku-5-5")).toBe(false);
@@ -53,10 +53,10 @@ describe("budget fallback (#89)", () => {
       parseBudgetFallback({ preset: "ds-deepseek-flash", effort: "low" }),
     ).toEqual({ preset: "ds-deepseek-flash", effort: "low" });
     expect(
-      budgetFallbackSelection({ preset: "max-opus-5-5", effort: "max" }),
+      budgetFallbackSelection({ preset: "pro-sol", effort: "max" }),
     ).toEqual({
-      provider: "claude_max",
-      model: "claude-opus-5-5",
+      provider: "codex_pro",
+      model: "gpt-6.1-sol",
       effort: "max",
     });
   });
@@ -238,7 +238,7 @@ describe("budget switch of the stored settings (#121)", () => {
 
   test("other providers keep their model; their Anthropic API children are switched", () => {
     const row = guild({
-      preset: "opus-5-5",
+      preset: "pro-sol",
       effort: "max",
       subagent_model: { mode: "fixed", preset: "anthropic-opus-5-5" },
       subagent_effort: { mode: "same" },
@@ -248,7 +248,7 @@ describe("budget switch of the stored settings (#121)", () => {
           effort: { mode: "fixed", effort: "max" },
         },
         worker: {
-          model: { mode: "fixed", preset: "opus-5-5" },
+          model: { mode: "fixed", preset: "pro-sol" },
           effort: { mode: "default" },
         },
       },
@@ -276,7 +276,7 @@ describe("budget switch of the stored settings (#121)", () => {
 
   test("auto and same children are not stored models and stay", () => {
     const row = guild({
-      preset: "opus-5-5",
+      preset: "pro-sol",
       subagent_model: { mode: "auto" },
       subagent_effort: { mode: "auto" },
       text_model: { preset: "anthropic-haiku-5-5", effort: "high" },
@@ -286,14 +286,14 @@ describe("budget switch of the stored settings (#121)", () => {
 
   test("the Text Generation Model takes the fallback too", () => {
     // The default (Haiku 5.5 medium) differs in effort from the default fallback.
-    expect(switched(guild({ preset: "opus-5-5" })).text_model).toEqual({
+    expect(switched(guild({ preset: "pro-sol" })).text_model).toEqual({
       preset: "anthropic-haiku-5-5",
       effort: "high",
     });
     expect(
       switched(
         guild({
-          preset: "opus-5-5",
+          preset: "pro-sol",
           text_model: { preset: "anthropic-opus-5-5", effort: "max" },
         }),
       ).text_model,
@@ -330,7 +330,7 @@ describe("budget switch of the stored settings (#121)", () => {
     // Another provider of their own is kept.
     expect(
       budgetSwitchUserPatch(
-        applyUserOverridePatch(emptyUserOverride(), { preset: "opus-5-5" }),
+        applyUserOverridePatch(emptyUserOverride(), { preset: "pro-sol" }),
         target,
       ),
     ).toBeNull();
@@ -353,16 +353,6 @@ describe("budget switch to a fallback outside Anthropic API (#146)", () => {
     expect(deepseek).toEqual({
       preset: "ds-deepseek-flash",
       effort: "low",
-      workspacePreset: null,
-      textModel: false,
-    });
-    // Claude Max Opus 5.5 has the model name of Workspace Opus 5.5, but only
-    // an Anthropic API fallback moves Workspace choices onto Workspace.
-    expect(
-      budgetSwitchTarget({ preset: "max-opus-5-5", effort: "high" }, []),
-    ).toEqual({
-      preset: "max-opus-5-5",
-      effort: "high",
       workspacePreset: null,
       textModel: false,
     });
@@ -418,18 +408,18 @@ describe("budget switch to a fallback outside Anthropic API (#146)", () => {
   test("fixed Anthropic API children take it; other providers and a server already on it stay", () => {
     const row = switched(
       guild({
-        preset: "opus-5-5",
+        preset: "pro-sol",
         subagent_model: { mode: "fixed", preset: "anthropic-opus-5-5" },
       }),
     );
-    expect(row.selection?.provider).toBe("claude_kiro");
+    expect(row.selection?.provider).toBe("codex_pro");
     expect(row.subagent_model).toEqual({
       mode: "fixed",
       preset: "ds-deepseek-flash",
     });
     expect(row.subagent_effort).toEqual({ mode: "fixed", effort: "low" });
     expect(
-      budgetSwitchGuildPatch(guild({ preset: "opus-5-5" }), deepseek),
+      budgetSwitchGuildPatch(guild({ preset: "pro-sol" }), deepseek),
     ).toBeNull();
     // A DeepSeek server is not an Anthropic choice: not switched at all.
     expect(

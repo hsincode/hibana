@@ -50,8 +50,6 @@ function readView(): View {
 const TONES: Record<string, "a" | "b" | "c" | "d"> = {
   anthropic: "a",
   anthropic_workspace: "a",
-  claude_max: "a",
-  claude_kiro: "a",
   codex_plus: "b",
   codex_pro: "b",
   chatgpt: "b",

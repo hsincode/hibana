@@ -96,9 +96,9 @@ const catalog = {
     },
     {
       id: "claude",
-      provider: "claude_kiro",
+      provider: "anthropic",
       model: "Claude Opus",
-      label: "Claude Kiro / Claude Opus",
+      label: "Anthropic / Claude Opus",
     },
     {
       id: "gpt",
@@ -167,7 +167,7 @@ async function mockApi(page: Page, retainSettings = false, canEdit?: boolean) {
         threshold_usd: 10,
         threshold_range: { min_usd: 0, max_usd: 200, default_usd: 10 },
         presets: [
-          { id: "claude", label: "Claude Kiro / Claude Opus", published: true },
+          { id: "claude", label: "Anthropic / Claude Opus", published: true },
         ],
         efforts: ["high"],
         can_edit: true,
@@ -183,6 +183,7 @@ async function mockApi(page: Page, retainSettings = false, canEdit?: boolean) {
           model: "DeepSeek V4",
           effort: "max",
         },
+        effort: "max",
         ...(retainSettings ? settingsByPath.get(path) : {}),
         ...body,
       };
@@ -2035,7 +2036,7 @@ test("実際の動作 shows what a combination of settings does, not just what w
   // Nothing interacts: the saved values are the ones in use.
   await page.goto("/g/100");
   await expect(item("モデル")).toContainText("GPT-6 Luna");
-  await expect(item("effort")).toHaveText(/^effort\s*max$/);
+  await expect(item("effort")).toHaveText(/^effort\s*medium$/);
   await expect(item("サブエージェント")).toContainText("on");
   await expect(page.getByText("いまは使われません。")).toHaveCount(0);
 
@@ -2068,14 +2069,15 @@ test("実際の動作 shows what a combination of settings does, not just what w
     `毎回 ${modelName(AUTO_ROUTE_FALLBACK)} / ${AUTO_ROUTE_FALLBACK.effort} で応答します。`,
   );
 
-  // Ultra runs at xhigh and keeps the saved effort for later.
+  // Ultra runs at xhigh, max on a model without it, and keeps the saved effort
+  // for later.
   custom = {
     effort: "low",
     selection: { provider: "deepseek", model: "DeepSeek V4", effort: "low" },
     ultra_mode: true,
   };
   await page.reload();
-  await expect(item("effort")).toContainText("xhigh");
+  await expect(item("effort")).toContainText("max");
   await expect(item("effort")).toContainText(
     "保存値 low は ultra を外すと使われます。",
   );

@@ -167,16 +167,16 @@ describe("another user's personal settings (#175)", () => {
 
   test("a Premium preset is held to the target's role, not the actor's", async () => {
     const { store, call } = await setup();
-    // `max-opus-5-5` has a Premium floor. The bot drops it from the row of a
+    // `anthropic-opus-5-5` has a Premium floor. The bot drops it from the row of a
     // user without the plan, so an Administrator storing it would do nothing.
     const refused = await call("admin-1", settingsOf("free-1"), {
-      preset: "max-opus-5-5",
+      preset: "anthropic-opus-5-5",
     });
     expect(refused.status).toBe(403);
     expect((await store.getUserOverride("free-1")).selection).toBeNull();
 
     const allowed = await call("admin-1", settingsOf("premium-1"), {
-      preset: "max-opus-5-5",
+      preset: "anthropic-opus-5-5",
     });
     expect(allowed.status).toBe(200);
     expect((await store.getUserOverride("premium-1")).selection).not.toBeNull();
@@ -185,7 +185,7 @@ describe("another user's personal settings (#175)", () => {
   test("an unpublished preset and an unknown field are refused as on /api/me/settings", async () => {
     const { store, call } = await setup();
     expect(
-      (await call("admin-1", settingsOf("free-1"), { preset: "opus-5-1" }))
+      (await call("admin-1", settingsOf("free-1"), { preset: "gemini-4-neon" }))
         .status,
     ).toBe(403);
     expect(

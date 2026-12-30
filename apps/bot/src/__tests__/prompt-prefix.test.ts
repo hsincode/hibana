@@ -503,7 +503,7 @@ test("a request to the Anthropic API lets the API drop a thinking block bound to
     { type: "message_stop" },
   ];
   const client = new LlmClient(
-    loadConfig({ ANTHROPIC_API_KEY: "fixture", CLAUDE_MAX_API_KEY: "fixture" }),
+    loadConfig({ ANTHROPIC_API_KEY: "fixture" }),
     async (_url, init) => {
       sent.push({
         headers: init?.headers as Record<string, string>,
@@ -539,10 +539,10 @@ test("a request to the Anthropic API lets the API drop a thinking block bound to
   });
 });
 
-test("Claude Max, and a request with thinking off, are sent without the beta", async () => {
+test("a request with thinking off is sent without the beta", async () => {
   const sent: { headers: Record<string, string>; body: Json }[] = [];
   const client = new LlmClient(
-    loadConfig({ ANTHROPIC_API_KEY: "fixture", CLAUDE_MAX_API_KEY: "fixture" }),
+    loadConfig({ ANTHROPIC_API_KEY: "fixture" }),
     async (_url, init) => {
       sent.push({
         headers: init?.headers as Record<string, string>,
@@ -555,25 +555,14 @@ test("Claude Max, and a request with thinking off, are sent without the beta", a
     },
   );
   const messages: Message[] = [{ role: "user", content: "Hello" }];
-  await client.complete(
-    { provider: "claude_max", model: "claude-fable-5-2", effort: "medium" },
-    messages,
-    [],
-  );
   // `thinking.disabled` rejects `block_binding` with HTTP 400.
   await client.complete(
     { provider: "anthropic", model: "claude-haiku-5-5", effort: "none" },
     messages,
     [],
   );
-  expect(sent.map((r) => "anthropic-beta" in r.headers)).toEqual([
-    false,
-    false,
-  ]);
-  expect(sent.map((r) => r.body.thinking)).toEqual([
-    { type: "adaptive" },
-    { type: "disabled" },
-  ]);
+  expect(sent.map((r) => "anthropic-beta" in r.headers)).toEqual([false]);
+  expect(sent.map((r) => r.body.thinking)).toEqual([{ type: "disabled" }]);
 });
 
 test("a response without input_transformations leaves the count out, and an unknown entry is not counted", async () => {

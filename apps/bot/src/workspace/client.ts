@@ -17,8 +17,8 @@ export function workspaceBaseUrl(baseUrl: string): string {
 /**
  * The official SDK client for Anthropic Workspace turns (#76). It is the only
  * place the SDK is constructed, because its defaults read the environment:
- * unset, `authToken` would take `ANTHROPIC_AUTH_TOKEN` (Claude Kiro's key in
- * this deployment) and `baseURL` would take `ANTHROPIC_BASE_URL` (the
+ * unset, `authToken` would take `ANTHROPIC_AUTH_TOKEN` (which is not
+ * this provider's key) and `baseURL` would take `ANTHROPIC_BASE_URL` (the
  * `anthropic` provider's). Both are always passed, so this provider only ever
  * sends its own key to its own host. `ANTHROPIC_CUSTOM_HEADERS` is read by
  * the SDK too and cannot be switched off; see `withOwnKey` below.

@@ -50,82 +50,6 @@ export const MODEL_PRESETS = [
     label: "Grok Heavy / Grok 4.7",
     published: false,
   },
-  {
-    id: "opus-5",
-    provider: "claude_kiro",
-    model: "claude-opus-5",
-    name: "Claude Opus 5",
-    label: "Claude Kiro / Claude Opus 5",
-  },
-  {
-    id: "opus-5-1",
-    provider: "claude_kiro",
-    model: "claude-opus-5-1",
-    name: "Claude Opus 5.1",
-    label: "Claude Kiro / Claude Opus 5.1",
-    published: false,
-  },
-  // Unreleased SKU. Catalog id is wired so flipping `published` on the
-  // admin screen is enough at launch — no code deploy. Default unpublished.
-  {
-    id: "opus-5-5",
-    provider: "claude_kiro",
-    model: "claude-opus-5-5",
-    name: "Claude Opus 5.5",
-    label: "Claude Kiro / Claude Opus 5.5",
-    published: false,
-  },
-  // Gateway wire id is the pinned `claude-sonnet-5` (no date suffix).
-  // Already on the Kiro account, so it ships published — /switch and the
-  // dashboard can select it without an admin flip.
-  {
-    id: "sonnet-5",
-    provider: "claude_kiro",
-    model: "claude-sonnet-5",
-    name: "Claude Sonnet 5",
-    label: "Claude Kiro / Claude Sonnet 5",
-  },
-  // Not yet on the Kiro or Claude Max group (both /v1/models omit it and a
-  // request returns model_not_found, checked 2026-09-29). Wired unpublished so
-  // flipping `published` on the admin screen is enough at launch.
-  {
-    id: "sonnet-5-5",
-    provider: "claude_kiro",
-    model: "claude-sonnet-5-5",
-    name: "Claude Sonnet 5.5",
-    label: "Claude Kiro / Claude Sonnet 5.5",
-    published: false,
-  },
-  // Released by Anthropic on 2026-12-21; not checked on the Kiro gateway (#221).
-  {
-    id: "sonnet-5-6",
-    provider: "claude_kiro",
-    model: "claude-sonnet-5-6",
-    name: "Claude Sonnet 5.6",
-    label: "Claude Kiro / Claude Sonnet 5.6",
-    published: false,
-  },
-  // Claude Max: own account/key (`CLAUDE_MAX_API_KEY`). Premium / Moderator /
-  // Administrator only — PATCH and the dashboard picker both check `min_role`.
-  // Catalog id stays `fable-5` after the wire id moved to `claude-fable-5-1`
-  // and then `claude-fable-5-2`, so saved role presets and the Premium overlay
-  // key still match. Reads rewrite the old wire ids.
-  {
-    id: "fable-5",
-    provider: "claude_max",
-    model: "claude-fable-5-2",
-    name: "Claude Fable 5.2",
-    label: "Claude Max / Claude Fable 5.2",
-    min_role: "premium",
-  },
-  {
-    id: "max-opus-5-5",
-    provider: "claude_max",
-    model: "claude-opus-5-5",
-    name: "Claude Opus 5.5",
-    label: "Claude Max / Claude Opus 5.5",
-    min_role: "premium",
-  },
   // Anthropic's own API (`ANTHROPIC_API_KEY`), billed per token. A Premium /
   // Moderator / Administrator picks it; every member of a server then uses
   // the server's pick, as with any preset (decision records: #35, #208).
@@ -283,22 +207,39 @@ export const MODEL_PRESETS = [
     label: "Gemini / Gemini 3.8 Flash",
     published: false,
   },
-  // Unreleased SKUs. Wired now so flipping `published` on the admin
-  // screen is enough at launch — no code deploy. Default unpublished.
+  // The released Gemini 4 family. Ids and names are Google's
+  // (https://ai.google.dev/gemini-api/docs/models, read 2026-12-30); Helium's
+  // id has no "4". Unpublished until the gateway is known to serve them.
   {
-    id: "gemini-4-pro",
+    id: "gemini-4-carbon",
     provider: "codex_gemini",
-    model: "gemini-4-pro",
-    name: "Gemini 4 Pro",
-    label: "Gemini / Gemini 4 Pro",
+    model: "gemini-4-carbon",
+    name: "Gemini Carbon",
+    label: "Gemini / Gemini Carbon",
     published: false,
   },
   {
-    id: "gemini-4-flash",
+    id: "gemini-4-neon",
     provider: "codex_gemini",
-    model: "gemini-4-flash",
-    name: "Gemini 4 Flash",
-    label: "Gemini / Gemini 4 Flash",
+    model: "gemini-4-neon",
+    name: "Gemini Neon",
+    label: "Gemini / Gemini Neon",
+    published: false,
+  },
+  {
+    id: "gemini-helium",
+    provider: "codex_gemini",
+    model: "gemini-helium",
+    name: "Gemini Helium",
+    label: "Gemini / Gemini Helium",
+    published: false,
+  },
+  {
+    id: "gemini-4-hydrogen",
+    provider: "codex_gemini",
+    model: "gemini-4-hydrogen",
+    name: "Gemini Hydrogen",
+    label: "Gemini / Gemini Hydrogen",
     published: false,
   },
   // GPT-5.6 Sol / Luna are retired. Sol now points at GPT-6.1 Sol and Luna at
@@ -517,13 +458,33 @@ const MODEL_WIRE_ALIASES: Record<
     model: "gpt-6.3-astra",
     providers: ["codex_plus", "codex_pro", "chatgpt"],
   },
-  "claude-fable-5": { model: "claude-fable-5-2", providers: ["claude_max"] },
-  "claude-fable-5-1": { model: "claude-fable-5-2", providers: ["claude_max"] },
 };
 
 export function canonicalModel(provider: string, model: string): string {
   const alias = MODEL_WIRE_ALIASES[model];
   return alias && alias.providers.includes(provider) ? alias.model : model;
+}
+
+/** Providers and models removed from the catalog. A selection saved with one
+ *  is read as none, so the default (or the server's choice) applies. */
+const RETIRED_PROVIDERS: readonly string[] = [
+  "codex_sale",
+  "opencode_go",
+  "claude_kiro",
+  "claude_max",
+];
+const RETIRED_MODELS: Record<string, readonly string[]> = {
+  codex_gemini: ["gemini-4-pro", "gemini-4-flash"],
+};
+
+export function isRetiredSelection(selection: {
+  provider: string;
+  model: string;
+}): boolean {
+  return (
+    RETIRED_PROVIDERS.includes(selection.provider) ||
+    (RETIRED_MODELS[selection.provider]?.includes(selection.model) ?? false)
+  );
 }
 
 /** Not a wire id: Jev picks one of `AUTO_ROUTE_LEVELS` for the conversation. */
@@ -603,6 +564,77 @@ export const REASONING_EFFORTS = [
 // but new pickers use a separate Ultra mode control.
 export const EFFORTS = [...REASONING_EFFORTS, "ultra"] as const;
 
+export type ReasoningEffort = (typeof REASONING_EFFORTS)[number];
+
+/** The efforts a model tells apart, by its wire id; the first match wins. The
+ *  pickers offer these, `clampEffort` maps any other stored value onto them,
+ *  and the recommended effort is the one medium maps to. `none` is here only
+ *  where thinking can be switched off, or nearly off (`minimal`). Sources, read
+ *  2026-12-30:
+ *  - Claude: https://platform.claude.com/docs/en/build-with-claude/effort
+ *  - GPT: the model pages under https://developers.openai.com/api/docs/models
+ *  - Gemini: https://ai.google.dev/gemini-api/docs/thinking
+ *  - Grok: https://docs.x.ai/docs/guides/reasoning
+ *  - DeepSeek: https://api-docs.deepseek.com/guides/thinking_mode
+ *  - Refuseless: its `GET /v1/models` and requests (#231) */
+const MODEL_EFFORTS: readonly (readonly [
+  RegExp,
+  readonly ReasoningEffort[],
+])[] = [
+  [/gemini-helium/, ["none", "low", "medium", "high", "xhigh"]],
+  [/gemini-4-(neon|hydrogen)/, ["low", "medium", "high", "xhigh"]],
+  [/gemini/, ["low", "medium", "high"]],
+  [/grok-4\.5/, ["low", "medium", "high"]],
+  [/grok-4\.[67]/, ["low", "medium", "high", "xhigh"]],
+  [/grok/, ["none", "low", "medium", "high", "max"]],
+  [/muse-spark/, ["none", "low", "medium", "high", "xhigh"]],
+  [/^stealth\/.*ox-alpha/, REASONING_EFFORTS],
+  // Thinking is always on (see `adaptiveOnlyClaude` in apps/bot/src/llm.ts).
+  [
+    /claude-(opus-5-[56]|sonnet-5-[56]|fable-5|mythos-5)/,
+    ["low", "medium", "high", "xhigh", "max"],
+  ],
+  [/gpt-6(\.1-sol|\.3-astra)/, ["low", "medium", "high", "xhigh", "max"]],
+  [/gpt-|claude/, REASONING_EFFORTS],
+  [/(glm|kimi).*-abliterated/, ["low", "high", "max"]],
+];
+/** DeepSeek, Qwen, and models this catalog does not know (custom, OpenRouter). */
+const OTHER_EFFORTS: readonly ReasoningEffort[] = [
+  "none",
+  "low",
+  "high",
+  "max",
+];
+
+export function modelEfforts(
+  model: string,
+  provider?: string | null,
+): readonly ReasoningEffort[] {
+  // Not a model: Jev's route decides, and the stored effort is not used.
+  if (model === AUTO_ROUTE_MODEL) return REASONING_EFFORTS;
+  const efforts =
+    MODEL_EFFORTS.find(([pattern]) => pattern.test(model))?.[1] ??
+    OTHER_EFFORTS;
+  // A Managed Agents session has no way to switch thinking off.
+  return provider === WORKSPACE_PROVIDER
+    ? efforts.filter((e) => e !== "none")
+    : efforts;
+}
+
+/** The effort a stored one runs as: itself, else the next stronger one the
+ *  model has, else its strongest (DeepSeek runs medium as high, not low). */
+export function clampEffort(
+  effort: ReasoningEffort,
+  model: string,
+  provider?: string | null,
+): ReasoningEffort {
+  const efforts = modelEfforts(model, provider);
+  const rank = REASONING_EFFORTS.indexOf(effort);
+  return (
+    efforts.find((e) => REASONING_EFFORTS.indexOf(e) >= rank) ?? efforts.at(-1)!
+  );
+}
+
 export const EXA_MODES = ["on", "off", "auto"] as const;
 
 /**
@@ -667,7 +699,7 @@ export function catalogPublished(id: string): boolean {
   return p?.published !== false;
 }
 
-/** Catalog default. Missing `min_role` = anyone. Claude Max ships Premium-floor. */
+/** Catalog default. Missing `min_role` = anyone. Anthropic ships Premium-floor. */
 export function catalogPremium(id: string): boolean {
   return minRoleForPreset(id) === "premium";
 }

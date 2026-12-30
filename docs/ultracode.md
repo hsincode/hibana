@@ -27,8 +27,8 @@ Ultra の間は、親エージェントの effort を xhigh にして呼び出�
 
 xhigh のないモデルでは、既存の effort 変換で最も近い段階になります。
 
-- Gemini・Grok 4.5 → high
-- DeepSeek → max
+- Gemini 3.7 Flash・3.8 Flash・Carbon、Grok 4.5 → high
+- DeepSeek・Refuseless → max
 
 Claude Code は、xhigh のないモデルでは ultracode 自体を選べなくします。Hibana はモデルを問わず Ultra を使えるようにしました。
 

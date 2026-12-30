@@ -100,11 +100,6 @@ test("tool search leaves every other request as it was", async () => {
     input_schema: t.function.parameters,
   }));
   for (const [env, selection] of [
-    // Claude Max's gateway is not verified to pass server tools.
-    [
-      { CLAUDE_MAX_API_KEY: "fixture" },
-      { provider: "claude_max", model: "claude-opus-5-5" },
-    ],
     // Not in the documentation's model table.
     [anthropic, { provider: "anthropic", model: "claude-fable-5-5" }],
     [anthropic, { provider: "anthropic", model: "claude-opus-4-1" }],
@@ -268,7 +263,9 @@ test("Fable 5.2, Sonnet 5.6 and Opus 5.6 are in the tool search table on Anthrop
     "claude-opus-5-6",
   ]) {
     expect(toolSearchFor({ provider: "anthropic", model })).toBe(true);
-    expect(toolSearchFor({ provider: "claude_max", model })).toBe(false);
+    expect(toolSearchFor({ provider: "anthropic_workspace", model })).toBe(
+      false,
+    );
   }
 });
 

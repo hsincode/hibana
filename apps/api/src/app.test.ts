@@ -233,9 +233,9 @@ describe("authz", () => {
     expect(ids).not.toContain("ds-v4-flash");
     expect(ids).not.toContain("ds-v4-pro");
     expect(ids).not.toContain("ds-v4.1-flash");
-    expect(ids).toContain("fable-5");
+    expect(ids).toContain("anthropic-fable-5-2");
     const fable = (body.presets as { id: string; min_role?: string }[]).find(
-      (p) => p.id === "fable-5",
+      (p) => p.id === "anthropic-fable-5-2",
     );
     expect(fable?.min_role).toBe("premium");
     const catalogById = Object.fromEntries(
@@ -243,9 +243,7 @@ describe("authz", () => {
         (p) => [p.id, p],
       ),
     );
-    expect(catalogById["fable-5"]?.model).toBe("claude-fable-5-2");
-    expect(catalogById["max-opus-5-5"]?.model).toBe("claude-opus-5-5");
-    expect(catalogById["max-opus-5-5"]?.min_role).toBe("premium");
+    expect(catalogById["anthropic-fable-5-2"]?.model).toBe("claude-fable-5-2");
     expect(catalogById["sol"]?.model).toBe("gpt-6.1-sol");
     expect(catalogById["plus-luna"]?.model).toBe("gpt-6-luna");
     expect(catalogById["pro-sol"]?.model).toBe("gpt-6.1-sol");
@@ -273,27 +271,27 @@ describe("authz", () => {
     const freeIds = (
       (await free.json()) as { presets: { id: string }[] }
     ).presets.map((p) => p.id);
-    expect(freeIds).not.toContain("opus-5-1");
-    expect(freeIds).not.toContain("opus-5-5");
     expect(freeIds).not.toContain("grok-4.7-heavy");
     for (const id of [
       "anthropic-opus-5-6",
       "anthropic-fable-5-5",
       "anthropic-workspace-opus-5-6",
       "anthropic-workspace-fable-5-5",
-      "sonnet-5-6",
       "anthropic-workspace-sonnet-5-6",
     ])
       expect(freeIds).not.toContain(id);
     expect(freeIds).not.toContain("gemini-3.8-flash");
-    expect(freeIds).not.toContain("gemini-4-pro");
-    expect(freeIds).not.toContain("gemini-4-flash");
+    for (const id of [
+      "gemini-4-carbon",
+      "gemini-4-neon",
+      "gemini-helium",
+      "gemini-4-hydrogen",
+    ])
+      expect(freeIds).not.toContain(id);
     expect(freeIds).not.toContain("plus-6-sol");
     expect(freeIds).not.toContain("plus-6-luna");
     expect(freeIds).not.toContain("pro-6-sol");
     expect(freeIds).not.toContain("pro-6-luna");
-    expect(freeIds).toContain("opus-5");
-    expect(freeIds).toContain("sonnet-5");
     expect(freeIds).toContain("grok-4.6-heavy");
     expect(freeIds).toContain("gemini-3.7-flash");
     expect(freeIds).toContain("plus-terra");
@@ -312,14 +310,9 @@ describe("authz", () => {
       presets: { id: string; model?: string; published?: boolean }[];
     };
     const byId = Object.fromEntries(adminPresets.presets.map((p) => [p.id, p]));
-    expect(byId["opus-5-1"]?.published).toBe(false);
-    expect(byId["opus-5-5"]?.published).toBe(false);
-    expect(byId["sonnet-5-5"]?.published).toBe(false);
-    expect(byId["sonnet-5-5"]?.model).toBe("claude-sonnet-5-5");
-    for (const id of ["sonnet-5-6", "anthropic-workspace-sonnet-5-6"]) {
-      expect(byId[id]?.published).toBe(false);
-      expect(byId[id]?.model).toBe("claude-sonnet-5-6");
-    }
+    const workspaceSonnet = byId["anthropic-workspace-sonnet-5-6"];
+    expect(workspaceSonnet?.published).toBe(false);
+    expect(workspaceSonnet?.model).toBe("claude-sonnet-5-6");
     expect(byId["anthropic-sonnet-5-6"]?.published).toBe(true);
     expect(byId["anthropic-sonnet-5-6"]?.model).toBe("claude-sonnet-5-6");
     expect(byId["grok-4.7-heavy"]?.published).toBe(false);
@@ -328,8 +321,25 @@ describe("authz", () => {
     expect(byId["anthropic-fable-5-5"]?.published).toBe(false);
     expect(byId["anthropic-fable-5-5"]?.model).toBe("claude-fable-5-5");
     expect(byId["gemini-3.8-flash"]?.published).toBe(false);
-    expect(byId["gemini-4-pro"]?.published).toBe(false);
-    expect(byId["gemini-4-flash"]?.published).toBe(false);
+    // Removed from the catalog, for staff too.
+    for (const id of [
+      "gemini-4-pro",
+      "gemini-4-flash",
+      "opus-5",
+      "sonnet-5",
+      "fable-5",
+      "max-opus-5-5",
+    ])
+      expect(byId[id]).toBeUndefined();
+    for (const id of [
+      "gemini-4-carbon",
+      "gemini-4-neon",
+      "gemini-helium",
+      "gemini-4-hydrogen",
+    ]) {
+      expect(byId[id]?.published).toBe(false);
+      expect(byId[id]?.model).toBe(id);
+    }
     expect(byId["plus-astra"]?.published).toBe(true);
     expect(byId["plus-astra"]?.model).toBe("gpt-6.3-astra");
     expect(byId["pro-astra"]?.published).toBe(true);
@@ -337,14 +347,12 @@ describe("authz", () => {
     expect(byId["sol"]?.model).toBe("gpt-6.1-sol");
     expect(byId["plus-luna"]?.model).toBe("gpt-6-luna");
     expect(byId["plus-luna"]?.published).toBe(true);
-    expect(byId["opus-5"]?.published).toBe(true);
-    expect(byId["sonnet-5"]?.published).toBe(true);
   });
 
   test("admin can publish an unpublished preset; free cannot", async () => {
     const { app } = await setup();
     const denied = await app.handle(
-      req("/api/catalog/presets/opus-5-1", {
+      req("/api/catalog/presets/gemini-4-neon", {
         cookie: "sess-free",
         method: "PATCH",
         body: JSON.stringify({ published: true }),
@@ -353,7 +361,7 @@ describe("authz", () => {
     expect(denied.status).toBe(403);
 
     const published = await app.handle(
-      req("/api/catalog/presets/opus-5-1", {
+      req("/api/catalog/presets/gemini-4-neon", {
         cookie: "sess-mod",
         method: "PATCH",
         body: JSON.stringify({ published: true }),
@@ -368,7 +376,7 @@ describe("authz", () => {
     const ids = (
       (await free.json()) as { presets: { id: string }[] }
     ).presets.map((p) => p.id);
-    expect(ids).toContain("opus-5-1");
+    expect(ids).toContain("gemini-4-neon");
     expect(ids).not.toContain("grok-4.7-heavy");
 
     const snap = await app.handle(
@@ -378,20 +386,15 @@ describe("authz", () => {
     );
     expect(snap.status).toBe(200);
     const body = (await snap.json()) as { unpublished_presets: string[] };
-    expect(body.unpublished_presets).not.toContain("opus-5-1");
+    expect(body.unpublished_presets).not.toContain("gemini-4-neon");
     expect(body.unpublished_presets).toContain("grok-4.7-heavy");
     expect(body.unpublished_presets).toContain("gemini-3.8-flash");
-    expect(body.unpublished_presets).toContain("opus-5-5");
-    expect(body.unpublished_presets).toContain("sonnet-5-5");
-    expect(body.unpublished_presets).toContain("sonnet-5-6");
     expect(body.unpublished_presets).not.toContain("anthropic-sonnet-5-6");
-    expect(body.unpublished_presets).toContain("gemini-4-pro");
-    expect(body.unpublished_presets).toContain("gemini-4-flash");
+    expect(body.unpublished_presets).toContain("gemini-4-carbon");
     expect(body.unpublished_presets).not.toContain("plus-astra");
     expect(body.unpublished_presets).not.toContain("pro-astra");
     expect(body.unpublished_presets).not.toContain("sol");
     expect(body.unpublished_presets).not.toContain("plus-luna");
-    expect(body.unpublished_presets).not.toContain("max-opus-5-5");
   });
 
   test("unpublished preset cannot be selected until published", async () => {
@@ -401,7 +404,7 @@ describe("authz", () => {
         req("/api/guilds/g1/settings", {
           cookie: "sess-admin",
           method: "PATCH",
-          body: JSON.stringify({ preset: "opus-5-1" }),
+          body: JSON.stringify({ preset: "gemini-4-neon" }),
         }),
       )
       .then(async (res) => {
@@ -412,7 +415,7 @@ describe("authz", () => {
       });
 
     await app.handle(
-      req("/api/catalog/presets/opus-5-1", {
+      req("/api/catalog/presets/gemini-4-neon", {
         cookie: "sess-admin",
         method: "PATCH",
         body: JSON.stringify({ published: true }),
@@ -422,7 +425,7 @@ describe("authz", () => {
       req("/api/guilds/g1/settings", {
         cookie: "sess-admin",
         method: "PATCH",
-        body: JSON.stringify({ preset: "opus-5-1" }),
+        body: JSON.stringify({ preset: "gemini-4-neon" }),
       }),
     );
     expect(ok.status).toBe(200);
@@ -438,8 +441,6 @@ describe("authz", () => {
     expect(
       ((await snap0.json()) as { premium_presets: string[] }).premium_presets,
     ).toEqual([
-      "fable-5",
-      "max-opus-5-5",
       "anthropic-auto",
       "anthropic-haiku-5-5",
       "anthropic-sonnet-5-5",
@@ -457,7 +458,7 @@ describe("authz", () => {
     ]);
 
     const denied = await app.handle(
-      req("/api/catalog/presets/opus-5", {
+      req("/api/catalog/presets/grok-4.6-heavy", {
         cookie: "sess-free",
         method: "PATCH",
         body: JSON.stringify({ premium: true }),
@@ -466,7 +467,7 @@ describe("authz", () => {
     expect(denied.status).toBe(403);
 
     const marked = await app.handle(
-      req("/api/catalog/presets/opus-5", {
+      req("/api/catalog/presets/grok-4.6-heavy", {
         cookie: "sess-mod",
         method: "PATCH",
         body: JSON.stringify({ premium: true }),
@@ -478,8 +479,8 @@ describe("authz", () => {
       premium_presets: string[];
     };
     expect(markedBody.min_role).toBe("premium");
-    expect(markedBody.premium_presets).toContain("opus-5");
-    expect(markedBody.premium_presets).toContain("fable-5");
+    expect(markedBody.premium_presets).toContain("grok-4.6-heavy");
+    expect(markedBody.premium_presets).toContain("anthropic-fable-5-2");
 
     const catalog = await app.handle(
       req("/api/catalog", { cookie: "sess-free" }),
@@ -491,8 +492,8 @@ describe("authz", () => {
         }
       ).presets.map((p) => [p.id, p]),
     );
-    expect(byId["opus-5"]?.min_role).toBe("premium");
-    expect(byId["fable-5"]?.min_role).toBe("premium");
+    expect(byId["grok-4.6-heavy"]?.min_role).toBe("premium");
+    expect(byId["anthropic-fable-5-2"]?.min_role).toBe("premium");
     expect(byId["sol"]?.min_role).toBeUndefined();
 
     const snap = await app.handle(
@@ -501,14 +502,14 @@ describe("authz", () => {
       }),
     );
     const snapBody = (await snap.json()) as { premium_presets: string[] };
-    expect(snapBody.premium_presets).toContain("opus-5");
-    expect(snapBody.premium_presets).toContain("fable-5");
+    expect(snapBody.premium_presets).toContain("grok-4.6-heavy");
+    expect(snapBody.premium_presets).toContain("anthropic-fable-5-2");
 
     const blocked = await app.handle(
       req("/api/guilds/g1/settings", {
         cookie: "sess-free",
         method: "PATCH",
-        body: JSON.stringify({ preset: "opus-5" }),
+        body: JSON.stringify({ preset: "grok-4.6-heavy" }),
       }),
     );
     expect(blocked.status).toBe(403);
@@ -517,10 +518,10 @@ describe("authz", () => {
     );
   });
 
-  test("admin can clear fable-5 premium floor", async () => {
+  test("admin can clear a premium floor", async () => {
     const { app } = await setup();
     const cleared = await app.handle(
-      req("/api/catalog/presets/fable-5", {
+      req("/api/catalog/presets/anthropic-fable-5-2", {
         cookie: "sess-admin",
         method: "PATCH",
         body: JSON.stringify({ premium: false }),
@@ -535,7 +536,7 @@ describe("authz", () => {
       req("/api/guilds/g1/settings", {
         cookie: "sess-free",
         method: "PATCH",
-        body: JSON.stringify({ preset: "fable-5" }),
+        body: JSON.stringify({ preset: "anthropic-fable-5-2" }),
       }),
     );
     expect(ok.status).toBe(200);
@@ -545,7 +546,7 @@ describe("authz", () => {
     );
     const fable = (
       (await catalog.json()) as { presets: { id: string; min_role?: string }[] }
-    ).presets.find((p) => p.id === "fable-5");
+    ).presets.find((p) => p.id === "anthropic-fable-5-2");
     expect(fable?.min_role).toBeUndefined();
   });
 
@@ -700,7 +701,7 @@ describe("anthropic workspace", () => {
         preset: "gpt-6-luna",
         provider: "codex_plus",
         // The saved values the server list's tiles read (#204).
-        effort: "max",
+        effort: "medium",
         subagent_mode: "on",
         jev_enabled: true,
         bot_disabled: false,
@@ -735,7 +736,7 @@ describe("anthropic workspace", () => {
     expect((await store.getGuild("g1")).selection).toEqual({
       provider: "anthropic_workspace",
       model: "claude-haiku-5-5",
-      effort: "high",
+      effort: "medium",
     });
     // `claude-haiku-5-5` alone would read as the `anthropic` preset.
     expect(await guilds()).toEqual([
@@ -745,7 +746,7 @@ describe("anthropic workspace", () => {
         icon: null,
         preset: "claude-haiku-5-5",
         provider: "anthropic_workspace",
-        effort: "high",
+        effort: "medium",
         subagent_mode: "on",
         jev_enabled: true,
         bot_disabled: false,
@@ -916,12 +917,12 @@ describe("guild settings", () => {
     expect(
       guildPatchSchema.safeParse({ preset: "grok-4.6-heavy" }).success,
     ).toBe(true);
-    expect(guildPatchSchema.safeParse({ preset: "fable-5" }).success).toBe(
-      true,
-    );
+    expect(
+      guildPatchSchema.safeParse({ preset: "anthropic-fable-5-2" }).success,
+    ).toBe(true);
   });
 
-  test("fable-5 is premium or stronger", async () => {
+  test("a Premium preset is premium or stronger", async () => {
     const { app, store } = await setup();
     await store.upsertUser({
       discord_id: "prem-1",
@@ -940,7 +941,7 @@ describe("guild settings", () => {
       req("/api/guilds/g1/settings", {
         method: "PATCH",
         cookie: "sess-free",
-        body: JSON.stringify({ preset: "fable-5" }),
+        body: JSON.stringify({ preset: "anthropic-fable-5-2" }),
       }),
     );
     expect(denied.status).toBe(403);
@@ -949,7 +950,7 @@ describe("guild settings", () => {
       req("/api/guilds/g1/settings", {
         method: "PATCH",
         cookie: "sess-prem",
-        body: JSON.stringify({ preset: "fable-5" }),
+        body: JSON.stringify({ preset: "anthropic-fable-5-2" }),
       }),
     );
     expect(okPrem.status).toBe(200);
@@ -958,7 +959,7 @@ describe("guild settings", () => {
       req("/api/guilds/g1/settings", {
         method: "PATCH",
         cookie: "sess-admin",
-        body: JSON.stringify({ preset: "opus-5" }),
+        body: JSON.stringify({ preset: "grok-4.6-heavy" }),
       }),
     );
     expect(okAdmin.status).toBe(200);
@@ -1366,7 +1367,7 @@ describe("user overrides", () => {
     expect(admin.selection).toBeNull();
   });
 
-  test("personal fable-5 is premium or stronger", async () => {
+  test("a personal Premium preset is premium or stronger", async () => {
     const { app, store } = await setup();
     await store.upsertUser({
       discord_id: "prem-1",
@@ -1385,7 +1386,7 @@ describe("user overrides", () => {
       req("/api/me/settings", {
         method: "PATCH",
         cookie: "sess-free",
-        body: JSON.stringify({ preset: "fable-5" }),
+        body: JSON.stringify({ preset: "anthropic-fable-5-2" }),
       }),
     );
     expect(denied.status).toBe(403);
@@ -1394,7 +1395,7 @@ describe("user overrides", () => {
       req("/api/me/settings", {
         method: "PATCH",
         cookie: "sess-prem",
-        body: JSON.stringify({ preset: "fable-5" }),
+        body: JSON.stringify({ preset: "anthropic-fable-5-2" }),
       }),
     );
     expect(okPrem.status).toBe(200);
@@ -1931,8 +1932,11 @@ test("subagent policies validate fixed values and preserve independent user/guil
         }),
       );
     expect(
-      (await patch({ subagent_model: { mode: "fixed", preset: "fable-5" } }))
-        .status,
+      (
+        await patch({
+          subagent_model: { mode: "fixed", preset: "anthropic-fable-5-2" },
+        })
+      ).status,
     ).toBe(403);
     expect((await patch({ subagent_model: { mode: "fixed" } })).status).toBe(
       400,
@@ -2151,14 +2155,16 @@ test("Multi-Agent role overrides merge per role and enforce plan and visibility 
       (
         await patch({
           multi_agent_roles: {
-            reviewer: { model: { mode: "fixed", preset: "fable-5" } },
+            reviewer: {
+              model: { mode: "fixed", preset: "anthropic-fable-5-2" },
+            },
           },
         })
       ).status,
     ).toBe(403);
     const hidden = await patch({
       multi_agent_roles: {
-        reviewer: { model: { mode: "fixed", preset: "gemini-4-pro" } },
+        reviewer: { model: { mode: "fixed", preset: "gemini-4-neon" } },
       },
     });
     expect(hidden.status).toBe(403);

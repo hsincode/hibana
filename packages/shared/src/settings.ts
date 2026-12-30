@@ -10,6 +10,8 @@ import {
   TRIGGER_WORD_MAX_CHARS,
   WORKSPACE_PROVIDER,
   canonicalModel,
+  clampEffort,
+  isRetiredSelection,
   canonicalPresetId,
   isChildPresetId,
   isPresetId,
@@ -342,8 +344,8 @@ export const emptyGuild = (): GuildRow => ({
   thread_only: false,
   suppress_embeds: false,
   text_model: { ...DEFAULT_TEXT_MODEL },
-  selection: { provider: "codex_plus", model: "gpt-6-luna", effort: "max" },
-  effort: "max",
+  selection: { provider: "codex_plus", model: "gpt-6-luna", effort: "medium" },
+  effort: "medium",
   service_tier: "auto",
   subagent_enabled: true,
   ultra_mode: false,
@@ -358,12 +360,11 @@ export const emptyGuild = (): GuildRow => ({
   context: { text: "", persona_override: false },
 });
 
+/** The recommended effort: medium on every model, or what medium runs as on a
+ *  model without it. The bot's `recommendedEffort` reads it too. */
 export function modelEffort(model: string): string {
   if (model === "ox-alpha-free") return "default";
-  // Opus 5.6: the level its prompting guide says to start from (#224). Keep
-  // in step with `recommendedEffort` in apps/bot/src/config.ts.
-  if (/fable|opus-5-6/.test(model)) return "medium";
-  return /gpt-|deepseek/.test(model) ? "max" : "high";
+  return clampEffort("medium", model);
 }
 
 /** Reads a boolean environment variable; unset (or empty) is `fallback`. */
@@ -975,10 +976,13 @@ export function normalizeGuild(
   ) as GuildRow;
   row.selection = normalizeSelection(row.selection) ?? defaults.selection;
   // Resolve old nulls once. They must never resume following another row.
-  row.effort =
-    raw?.effort ??
-    raw?.selection?.effort ??
-    (raw?.selection ? modelEffort(row.selection!.model) : defaults.effort);
+  // An effort saved with a removed model was that model's: the default's applies.
+  const retired = !!raw?.selection && isRetiredSelection(raw.selection);
+  row.effort = retired
+    ? defaults.effort
+    : (raw?.effort ??
+      raw?.selection?.effort ??
+      (raw?.selection ? modelEffort(row.selection!.model) : defaults.effort));
   row.ultra_mode =
     raw?.ultra_mode ?? (row.effort === "ultra" ? true : defaults.ultra_mode);
   row.service_tier =
@@ -1052,13 +1056,9 @@ function normalizeSubagentEffort(value: unknown): SubagentEffort | null {
 function normalizeSelection(
   selection: GuildRow["selection"],
 ): GuildRow["selection"] {
-  // Removed endpoints cannot be selected; normalization installs the default.
-  if (
-    selection?.provider === "codex_sale" ||
-    selection?.provider === "opencode_go"
-  )
-    return null;
   if (!selection) return selection;
+  // Removed endpoints cannot be selected; normalization installs the default.
+  if (isRetiredSelection(selection)) return null;
   const model = canonicalModel(selection.provider, selection.model);
   return model === selection.model ? selection : { ...selection, model };
 }
@@ -1094,7 +1094,11 @@ export function normalizeUserOverride(
   // null so resolve() can follow the server the user is actually talking in.
   const src = (raw ?? {}) as Partial<UserOverrideRow>;
   let selection = normalizeSelection(src.selection ?? null);
-  let effort = src.effort ?? null;
+  // An effort saved with a removed model goes with it (see normalizeGuild).
+  let effort =
+    src.selection && isRetiredSelection(src.selection)
+      ? null
+      : (src.effort ?? null);
   let ultra = src.ultra_mode ?? null;
   let multi = src.multi_agent ?? null;
   if (effort === "ultra") {

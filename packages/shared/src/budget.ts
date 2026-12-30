@@ -170,8 +170,8 @@ export type BudgetSwitchTarget = {
   /** The Workspace preset of the fallback's model, or null: Workspace
    *  choices then take the fallback itself. Null when that preset is
    *  unpublished (it may not have a live wire id), and when the fallback is
-   *  not Anthropic API (#146): Claude Max Opus 5.5 shares Workspace Opus
-   *  5.5's model name, but moving to it would keep spending the budget. */
+   *  not Anthropic API (#146): moving to Workspace would keep spending
+   *  the budget. */
   workspacePreset: string | null;
   /** Whether a server's Text Generation Model takes the fallback. Those are
    *  Anthropic API presets only (#118), so another provider's fallback

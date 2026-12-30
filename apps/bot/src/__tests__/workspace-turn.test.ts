@@ -659,7 +659,7 @@ describe("a Workspace turn", () => {
       expect(create!.body!.agent).toMatchObject({
         type: "agent_with_overrides",
         id: ultra.id,
-        model: { id: "claude-haiku-5-5", effort: "high" },
+        model: { id: "claude-haiku-5-5", effort: "medium" },
         system: await workspaceSystem("ultra"),
       });
       const tools = create!.body!.agent.tools as Json[];

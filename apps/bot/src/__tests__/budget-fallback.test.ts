@@ -24,7 +24,7 @@ afterEach(() => {
 const config = (statePath = "") =>
   loadConfig({
     ANTHROPIC_API_KEY: "fixture",
-    CLAUDE_MAX_API_KEY: "fixture",
+    CODEX_PRO_API_KEY: "fixture",
     RUNTIME_STATE_PATH: statePath,
   });
 const low: BudgetState = {
@@ -67,7 +67,7 @@ describe("Runtime.onBudgetFallback (#121)", () => {
       { ...haikuHigh, effort: "xhigh" },
       opus,
       { provider: "anthropic", model: "auto" },
-      { provider: "claude_max", model: "claude-haiku-5-5", effort: "high" },
+      { provider: "codex_pro", model: "gpt-6-luna", effort: "high" },
     ])
       expect(runtime.onBudgetFallback(selection)).toBe(false);
   });
@@ -113,20 +113,20 @@ describe("Runtime.onBudgetFallback (#121)", () => {
     runtime.replace(
       {
         ...runtime.snapshot,
-        budget_fallback: { preset: "max-opus-5-5", effort: "high" },
+        budget_fallback: { preset: "pro-sol", effort: "high" },
       },
       false,
     );
-    const maxOpus = {
-      provider: "claude_max",
-      model: "claude-opus-5-5",
+    const proSol = {
+      provider: "codex_pro",
+      model: "gpt-6.1-sol",
       effort: "high",
     };
-    expect(runtime.budgetFallback()).toEqual(maxOpus);
-    expect(runtime.onBudgetFallback(maxOpus)).toBe(true);
-    // Same model name, but the switch never writes these for this fallback.
+    expect(runtime.budgetFallback()).toEqual(proSol);
+    expect(runtime.onBudgetFallback(proSol)).toBe(true);
+    // The switch never writes these for this fallback.
     for (const provider of ["anthropic", "anthropic_workspace"])
-      expect(runtime.onBudgetFallback({ ...maxOpus, provider })).toBe(false);
+      expect(runtime.onBudgetFallback({ ...proSol, provider })).toBe(false);
   });
 
   test("a snapshot from the API does not carry the budget, so it keeps the bot's last answer", async () => {

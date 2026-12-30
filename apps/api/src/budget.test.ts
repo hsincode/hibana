@@ -253,8 +253,8 @@ describe("/api/budget-fallback", () => {
     expect(ids.some((id: string) => id.startsWith("anthropic-workspace"))).toBe(
       false,
     );
-    expect(ids).toContain("sonnet-5");
-    expect(ids).toContain("max-opus-5-5");
+    expect(ids).toContain("gemini-3.7-flash");
+    expect(ids).toContain("pro-sol");
     expect(ids).toContain("ds-deepseek-flash");
     // Grok Free is not a pick anywhere.
     expect(ids).not.toContain("grok-4.5");
@@ -553,7 +553,7 @@ describe("the settings switch once the budget is low (#121)", () => {
       effort: "max",
       ultra_mode: true,
     });
-    await seed(store, "other", { preset: "opus-5-5", effort: "max" });
+    await seed(store, "other", { preset: "pro-sol", effort: "max" });
     await store.putUserOverride(
       "123456789012",
       applyUserOverridePatch(emptyUserOverride(), {
@@ -577,7 +577,7 @@ describe("the settings switch once the budget is low (#121)", () => {
     });
     expect(workspace.ultra_mode).toBe(false);
     const other = await store.getGuild("other");
-    expect(other.selection?.model).toBe("claude-opus-5-5");
+    expect(other.selection?.model).toBe("gpt-6.1-sol");
     expect(other.effort).toBe("max");
     expect((await store.getUserOverride("123456789012")).selection).toEqual({
       provider: "anthropic",
@@ -616,7 +616,7 @@ describe("the settings switch once the budget is low (#121)", () => {
       preset: "anthropic-workspace-opus-5-5",
       ultra_mode: true,
     });
-    await seed(store, "other", { preset: "opus-5-5", effort: "max" });
+    await seed(store, "other", { preset: "pro-sol", effort: "max" });
     expect((await poll(call)).low).toBe(true);
     const deepseek = {
       provider: "deepseek",
@@ -634,7 +634,7 @@ describe("the settings switch once the budget is low (#121)", () => {
     expect(workspace.selection).toEqual(deepseek);
     expect(workspace.ultra_mode).toBe(false);
     expect((await store.getGuild("other")).selection?.provider).toBe(
-      "claude_kiro",
+      "codex_pro",
     );
   });
 

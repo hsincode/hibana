@@ -1,6 +1,6 @@
 # Anthropic のプロンプトキャッシュ
 
-Anthropic のプロバイダー（`anthropic`、Claude Max）へのリクエストで、何をどれだけの時間キャッシュするか。Anthropic Workspace（Managed Agents）は別の経路で、この文書の対象外（[anthropic-workspace.md](anthropic-workspace.md)）。
+Anthropic のプロバイダー（`anthropic`）へのリクエストで、何をどれだけの時間キャッシュするか。Anthropic Workspace（Managed Agents）は別の経路で、この文書の対象外（[anthropic-workspace.md](anthropic-workspace.md)）。
 
 ## ブレークポイント
 
@@ -29,7 +29,6 @@ Anthropic のプロバイダー（`anthropic`、Claude Max）へのリクエス�
   - 外すと会話の途中が変わる。ただ、そのリクエストではツールの一覧がすでに変わっていて、キャッシュはツールの位置から外れ、それより後の thinking ブロックは `drop_block` で捨てられる。だから、外すことによる損失は増えない
   - 実 API（`/v1/messages/count_tokens`、2026-11-14）で確かめたこと: 参照を減らした結果、参照が空の結果、宣言していないツールの過去の `tool_use`、検索ツールを宣言しないリクエストに残った検索のブロックは、どれも受け付けられる
   - 本番で HTTP 400 になった会話（2026-11-14 07:14 UTC、スレッドの要約のリクエスト、Claude Fable 5.2）を、管理者でない発言者のリクエストとして組み立て直した。修正前のコードでは同じエラー（fingerprint `30762e087e55209e`）、修正後は 200
-- Claude Max は対象外（ゲートウェイがサーバー側ツールを通すか確かめていない。Web 検索と同じ理由）
 - 手元で組み立てた一覧（Sonnet 5.5、サーバー内、administrator でない発言者、sandbox・スキル・Exa・Jev・画像を有効、2026-10-28）では、最初に読み込むツールが 101 個・61,065 文字から 12 個・13,791 文字になった。トークン数と、本番の「システムとツールで約 3.6〜3.8 万トークン」がどう変わるかは測っていない
 - 本番（2026-11-14、Claude Fable 5.2）で、検索してから読み込んだツールを呼ぶターンと、その検索のブロックを履歴に持つ次のターン（同じ発言者）のリクエストが通った
 
@@ -96,7 +95,6 @@ Anthropic のプロバイダー（`anthropic`、Claude Max）へのリクエス�
 
 このときに 400 にならないよう、`anthropic` プロバイダーの、thinking が adaptive のリクエストには、ヘッダ `anthropic-beta: thinking-binding-controls-2026-08-01` と `thinking.block_binding.prefix_mismatch_behavior: "drop_block"` を付ける（`apps/bot/src/llm.ts`）。API は、前の内容が変わった thinking ブロックだけを捨てて、リクエストを通す。捨てたブロックには課金されない。
 
-- Claude Max には付けない（ゲートウェイがヘッダとフィールドを通すか確かめていない）
 - `thinking: {type: "disabled"}` のリクエスト（Haiku 5.5 の effort なし）には付けない（`block_binding` と一緒だと 400 になる）。このリクエストで束縛のチェックが働くかは確かめていない
 - `claude-haiku-5-5`・`claude-sonnet-5-5`・`claude-opus-5-5`・`claude-fable-5-2` が、adaptive とこの組み合わせを受け付けることは、`/v1/messages/count_tokens` で確かめた（2026-11-12）
 - beta の機能。ヘッダ名や応答の形が変わったら見直す
@@ -110,7 +108,7 @@ Anthropic のプロバイダー（`anthropic`、Claude Max）へのリクエス�
 - 上の応答（thinking ブロック 1 個）を履歴に足して、個人のコンテキストを持つ別の発言者の次のターンを `count_tokens` に送った。冒頭をそのままにして変更分を足す形は、`block_binding` なしで 200。冒頭を発言者の設定で作り直す形（修正前）は、`block_binding` なしで 400（`pattern=first_message_rewritten`）、ありで 200 だが応答の thinking は数えられない（捨てられる）。足す形では、応答の thinking の 427 トークンが入力に数えられる
 - 本番のログで fingerprint が違った 3 件のうち、`c3aa51529933fd8a` は同じエラーの別の位置（`messages.1.content.5`、最初に変わった位置は `messages.2.content.0`）。エラーの文に位置が入るので、位置が違うと fingerprint も違う。残る 2 件（`27cf8a4bdddebe77`、`02b8ec9b31abc295`）の文は分かっていない
 
-確かめていないこと: Haiku 5.5・Sonnet 5.5・Opus 5.5 の `/v1/messages`、ツールを呼ぶターン、ターンをまたいで変更のメッセージが履歴に残った後の `/v1/messages`、Claude Max。
+確かめていないこと: Haiku 5.5・Sonnet 5.5・Opus 5.5 の `/v1/messages`、ツールを呼ぶターン、ターンをまたいで変更のメッセージが履歴に残った後の `/v1/messages`。
 
 ## 確かめ方
 

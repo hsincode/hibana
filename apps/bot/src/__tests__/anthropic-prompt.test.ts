@@ -55,7 +55,7 @@ test("every other provider keeps the shared system prompt, byte for byte", async
   ].filter(
     ([provider]) => !["anthropic", "anthropic_workspace"].includes(provider),
   );
-  expect(others.map(([provider]) => provider)).toContain("claude_max");
+  expect(others.map(([provider]) => provider)).toContain("codex_plus");
   const sent = new Set<string>();
   for (const [provider, model] of others)
     sent.add(await systemOf(provider, model));
@@ -71,15 +71,15 @@ test("every other provider keeps the shared system prompt, byte for byte", async
   );
 });
 
-test("Opus 5.6 is recommended medium effort where a model is picked and where none is stored; other models keep theirs", () => {
+test("medium is recommended where a model is picked and where none is stored, high on a model without it", () => {
   for (const [model, effort] of [
     ["claude-opus-5-6", "medium"],
     ["claude-fable-5-2", "medium"],
-    ["claude-opus-5-5", "high"],
-    ["claude-sonnet-5-6", "high"],
-    ["claude-haiku-5-5", "high"],
-    ["gpt-6-luna", "max"],
-    ["deepseek-flash", "max"],
+    ["claude-opus-5-5", "medium"],
+    ["claude-sonnet-5-6", "medium"],
+    ["claude-haiku-5-5", "medium"],
+    ["gpt-6-luna", "medium"],
+    ["deepseek-flash", "high"],
   ] as const) {
     expect(modelEffort(model)).toBe(effort);
     expect(recommendedEffort(model, "anthropic")).toBe(effort);
@@ -109,7 +109,7 @@ const note = (thinking: string) => ({
 function client(replies: Json[]) {
   const sent: { headers: Record<string, string>; body: Json }[] = [];
   const llm = new LlmClient(
-    loadConfig({ ANTHROPIC_API_KEY: "fixture", CLAUDE_MAX_API_KEY: "fixture" }),
+    loadConfig({ ANTHROPIC_API_KEY: "fixture" }),
     async (_url, init) => {
       sent.push({
         headers: init?.headers as Record<string, string>,
@@ -139,7 +139,6 @@ test("progress updates are asked for only on Anthropic's API, with a model that 
     // Not in the documentation's table: Haiku, and an unreleased id.
     ["anthropic", "claude-haiku-5-5", false],
     ["anthropic", "claude-fable-5-5", false],
-    ["claude_max", "claude-opus-5-5", false],
   ] as const) {
     const { llm, sent } = client([DONE]);
     await llm.complete(
@@ -153,10 +152,9 @@ test("progress updates are asked for only on Anthropic's API, with a model that 
     );
     expect((headers["anthropic-beta"] ?? "").includes(UPDATES)).toBe(updates);
     // The header carries both betas; the binding control is still there.
-    if (provider === "anthropic")
-      expect(headers["anthropic-beta"]).toContain(
-        "thinking-binding-controls-2026-08-01",
-      );
+    expect(headers["anthropic-beta"]).toContain(
+      "thinking-binding-controls-2026-08-01",
+    );
   }
 });
 

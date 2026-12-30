@@ -106,7 +106,7 @@ async function withEnv(
 
 describe("the client", () => {
   test("sends its own key to its own host, whatever the SDK finds in the environment", async () => {
-    // In this deployment these belong to Claude Kiro and to the `anthropic` provider.
+    // In this deployment these belong to something else and to the `anthropic` provider.
     await withEnv(
       {
         ANTHROPIC_AUTH_TOKEN: "another-provider",

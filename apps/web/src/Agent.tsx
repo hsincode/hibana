@@ -13,10 +13,14 @@ import {
 } from "@hibana/shared/settings";
 import {
   AUTO_ROUTE_FALLBACK,
+  MODEL_PRESETS,
   REASONING_EFFORTS,
   WORKSPACE_PROVIDER,
+  clampEffort,
   isAutoRoute,
+  modelEfforts,
   modelName,
+  type ReasoningEffort,
   subagentsUnsupported,
 } from "@hibana/shared/catalog";
 import { useState } from "react";
@@ -45,6 +49,25 @@ import {
    エージェント: モデル・サブエージェント・Jev
    互いの値で動きが変わる設定なので、同じページに置く。
    ============================================================ */
+
+type EffortModel = { provider?: string | null; model?: string | null } | null;
+
+/** モデルが受け付ける effort。モデルが決まっていないときは全段階（サーバー任せ・エージェント任せ）。 */
+const effortsFor = (m: EffortModel | undefined): readonly ReasoningEffort[] =>
+  m?.model ? modelEfforts(m.model, m.provider) : REASONING_EFFORTS;
+
+/** 保存した effort が実際に動く段階。送るときの読み替え（bot の wireEffort）と同じ決め方。 */
+export function shownEffort(
+  effort: string,
+  m: EffortModel | undefined,
+): string {
+  return m?.model && (REASONING_EFFORTS as readonly string[]).includes(effort)
+    ? clampEffort(effort as ReasoningEffort, m.model, m.provider)
+    : effort;
+}
+
+const presetModel = (id: string): EffortModel =>
+  MODEL_PRESETS.find((p) => p.id === id) ?? null;
 
 const onOff = (v: boolean | null | undefined) => (v === true ? "ON" : "OFF");
 
@@ -118,7 +141,10 @@ function effectiveParts(s: OverlaySettings): {
     multiActive,
   } = interplay(s);
   const selection = s.selection;
-  const savedEffort = s.effort ?? selection?.effort ?? "max";
+  const savedEffort = shownEffort(
+    s.effort ?? selection?.effort ?? "medium",
+    selection,
+  );
   const jev = s.jev_enabled === true;
 
   let model: EffectiveItem;
@@ -166,7 +192,7 @@ function effectiveParts(s: OverlaySettings): {
   } else if (ultraActive) {
     effort = {
       label: "effort",
-      value: "xhigh",
+      value: shownEffort("xhigh", selection),
       note: `ultra の間。保存値 ${savedEffort} は ultra を外すと使われます。`,
       unused: true,
     };
@@ -358,7 +384,6 @@ export function AgentSections({
         ]
       : modes;
 
-  const efforts = c.efforts.filter((e) => e !== "ultra");
   const firstPreset = () =>
     childPickable.find(
       (p) =>
@@ -382,12 +407,25 @@ export function AgentSections({
   };
   const parentModel =
     selectionName(s.selection) ?? (inherit ? "サーバー設定" : "既定のモデル");
-  const parentEffort =
-    s.effort ?? s.selection?.effort ?? (inherit ? "サーバー設定" : "既定");
+  const savedEffort = s.effort ?? s.selection?.effort;
+  const parentEffort = savedEffort
+    ? shownEffort(savedEffort, s.selection)
+    : inherit
+      ? "サーバー設定"
+      : "既定";
   const common = {
     model: s.subagent_model ?? (inherit ? null : { mode: "auto" as const }),
     effort: s.subagent_effort ?? (inherit ? null : { mode: "auto" as const }),
   };
+  // 固定・同一ならモデルが決まるので、effort の選択肢もそのモデルのものにする。
+  // 任意・サーバー任せでは決まらないので、全段階を出す。
+  const childModel = (p: RoleModel | null): EffortModel => {
+    const policy = !p || p.mode === "default" ? common.model : p;
+    if (!policy || !("mode" in policy)) return null;
+    if (policy.mode === "fixed") return presetModel(policy.preset);
+    return policy.mode === "same" ? (s.selection ?? null) : null;
+  };
+  const commonChild = childModel(null);
   // What the bot will actually use, so "only the reviewer on Sol" is visible
   // without mentally combining the common policy and the role override.
   const effectiveModel = (p: RoleModel) => {
@@ -397,12 +435,16 @@ export function AgentSections({
     if (policy.mode === "same") return parentModel;
     return `${parentModel}（任意）`;
   };
-  const effectiveEffort = (r: MultiAgentRole, p: RoleEffort) => {
+  const effectiveEffort = (
+    r: MultiAgentRole,
+    p: RoleEffort,
+    model: EffortModel,
+  ) => {
     const policy = p.mode === "default" ? common.effort : p;
     if (!policy || !("mode" in policy)) return "サーバー設定";
-    if (policy.mode === "fixed") return policy.effort;
-    if (policy.mode === "same") return parentEffort;
-    return `${r === "explorer" ? capEffort(String(parentEffort), "medium") : parentEffort}（任意）`;
+    if (policy.mode === "fixed") return shownEffort(policy.effort, model);
+    if (policy.mode === "same") return shownEffort(parentEffort, model);
+    return `${shownEffort(r === "explorer" ? capEffort(parentEffort, "medium") : parentEffort, model)}（任意）`;
   };
 
   // サーバー設定は、使われない値をその行に印で示す。マイ設定は、サーバー側の値が
@@ -539,16 +581,16 @@ export function AgentSections({
             <Select
               id={`${px}-effort-sel`}
               value={
-                inherit
-                  ? (s.effort ?? "")
-                  : (s.effort ?? s.selection?.effort ?? "max")
+                inherit && s.effort == null
+                  ? ""
+                  : shownEffort(savedEffort ?? "medium", s.selection)
               }
               onValueChange={(e) =>
                 patch({ effort: e || null }, `${px}-effort`)
               }
             >
               {inherit && <option value="">{SERVER_DEFAULT}</option>}
-              {efforts.map((e) => (
+              {effortsFor(s.selection).map((e) => (
                 <option key={e} value={e}>
                   {e}
                 </option>
@@ -736,7 +778,7 @@ export function AgentSections({
                   s.subagent_effort?.mode === "fixed" && (
                     <Select
                       aria-label="サブエージェントの固定 effort"
-                      value={s.subagent_effort.effort}
+                      value={shownEffort(s.subagent_effort.effort, commonChild)}
                       onValueChange={(effort) =>
                         patch(
                           { subagent_effort: { mode: "fixed", effort } },
@@ -744,7 +786,7 @@ export function AgentSections({
                         )
                       }
                     >
-                      {efforts.map((e) => (
+                      {effortsFor(commonChild).map((e) => (
                         <option key={e} value={e}>
                           {e}
                         </option>
@@ -770,7 +812,7 @@ export function AgentSections({
                                 effort:
                                   s.subagent_effort?.mode === "fixed"
                                     ? s.subagent_effort.effort
-                                    : "max",
+                                    : shownEffort("medium", commonChild),
                               }
                             : { mode: next },
                       },
@@ -860,6 +902,7 @@ export function AgentSections({
                       {MULTI_AGENT_ROLES.map((r) => {
                         const meta = ROLE_META[r];
                         const policy = roles[r];
+                        const child = childModel(policy.model);
                         return (
                           <tr key={r}>
                             <td className="full">
@@ -930,7 +973,10 @@ export function AgentSections({
                                               effort:
                                                 policy.effort.mode === "fixed"
                                                   ? policy.effort.effort
-                                                  : "high",
+                                                  : (shownEffort(
+                                                      "medium",
+                                                      child,
+                                                    ) as FixedEffort),
                                             }
                                           : {
                                               mode: next as "default" | "same",
@@ -947,7 +993,10 @@ export function AgentSections({
                                 {policy.effort.mode === "fixed" && (
                                   <Select
                                     aria-label={`${meta.label}の固定 effort`}
-                                    value={policy.effort.effort}
+                                    value={shownEffort(
+                                      policy.effort.effort,
+                                      child,
+                                    )}
                                     onValueChange={(effort) =>
                                       patchRole(r, {
                                         effort: {
@@ -957,7 +1006,7 @@ export function AgentSections({
                                       })
                                     }
                                   >
-                                    {efforts.map((e) => (
+                                    {effortsFor(child).map((e) => (
                                       <option key={e} value={e}>
                                         {e}
                                       </option>
@@ -972,7 +1021,9 @@ export function AgentSections({
                                 aria-label={`${meta.label}の実際の設定`}
                               >
                                 <span>{effectiveModel(policy.model)}</span>
-                                <span>{effectiveEffort(r, policy.effort)}</span>
+                                <span>
+                                  {effectiveEffort(r, policy.effort, child)}
+                                </span>
                               </div>
                             </td>
                           </tr>

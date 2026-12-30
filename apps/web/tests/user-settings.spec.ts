@@ -14,9 +14,9 @@ const catalog = {
     },
     {
       id: "claude",
-      provider: "kiro",
+      provider: "anthropic",
       model: "Claude Opus",
-      label: "Claude Kiro / Claude Opus",
+      label: "Anthropic / Claude Opus",
       min_role: "premium",
     },
   ],

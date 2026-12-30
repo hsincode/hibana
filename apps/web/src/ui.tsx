@@ -188,7 +188,6 @@ const mark = (
   </svg>
 );
 
-const asterisk = "M12 3.5v17M4.5 7.8l15 8.4M4.5 16.2l15-8.4";
 const grokMark = (
   <>
     <path d="M5 19L15.5 5h3.5L8.5 19H5z" fill="currentColor" />
@@ -264,18 +263,7 @@ export const PROVIDERS: Record<string, ProviderMeta> = {
     label: "Grok Heavy",
     mark: ({ size = 18, className }) => mark(size, className, grokMark),
   },
-  claude_kiro: {
-    label: "Claude Kiro",
-    mark: ({ size = 18, className }) =>
-      mark(
-        size,
-        className,
-        <g stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
-          <path d={asterisk} />
-        </g>,
-      ),
-  },
-  // Anthropic 直結（従量課金）: 芯のないアスタリスクを輪で囲み、Kiro / Max と区別する。
+  // Anthropic 直結（従量課金）: アスタリスクを輪で囲む。
   anthropic: {
     label: "Anthropic",
     mark: ({ size = 18, className }) =>
@@ -310,19 +298,6 @@ export const PROVIDERS: Record<string, ProviderMeta> = {
         >
           <rect x="3" y="3" width="18" height="18" rx="4.5" />
           <path d="M12 6.5v11M7.2 9.25l9.6 5.5M7.2 14.75l9.6-5.5" />
-        </g>,
-      ),
-  },
-  // Claude Max: Kiro と同じアスタリスクに芯を足して、課金先が一目で分かるようにしてある。
-  claude_max: {
-    label: "Claude Max",
-    mark: ({ size = 18, className }) =>
-      mark(
-        size,
-        className,
-        <g stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
-          <path d={asterisk} />
-          <circle cx="12" cy="12" r="2.1" fill="currentColor" stroke="none" />
         </g>,
       ),
   },

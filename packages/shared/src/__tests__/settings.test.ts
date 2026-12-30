@@ -46,7 +46,7 @@ test("PROVIDER=refuseless seeds new rows with its first preset, like the bot", (
   ).toEqual({
     provider: "refuseless",
     model: "deepseek-v4.1-flash-abliterated",
-    effort: "max",
+    effort: "high",
   });
 });
 
@@ -59,7 +59,7 @@ test("GPT-6.1 Terra presets select Terra on each GPT account without changing de
     expect(applyPatch(emptyGuild(), { preset }).selection).toEqual({
       provider,
       model: "gpt-6.1-terra",
-      effort: "max",
+      effort: "medium",
     });
   // Terra is listed after Luna, so the provider defaults stay where they were.
   expect(settingsDefaults({}).selection?.model).toBe("gpt-6-luna");
@@ -80,7 +80,7 @@ test("GPT-6.3 Astra presets select Astra on each GPT account without changing de
     expect(applyPatch(emptyGuild(), { preset }).selection).toEqual({
       provider,
       model: "gpt-6.3-astra",
-      effort: "max",
+      effort: "medium",
     });
   expect(settingsDefaults({}).selection?.model).toBe("gpt-6-luna");
   expect(settingsDefaults({ PROVIDER: "codex_pro" }).selection?.model).toBe(
@@ -141,19 +141,20 @@ test("new and legacy settings contain concrete values and preserve false, zero a
 
 test("switching models writes the recommended effort unless explicitly selected", () => {
   for (const patch of [applyPatch, applyUserOverridePatch]) {
-    const row = patch(emptyGuild(), { preset: "opus-5" });
-    expect(row.effort).toBe("high");
-    expect(row.selection?.effort).toBe("high");
-    expect(
-      patch(emptyGuild(), { preset: "opus-5", effort: "low" }).effort,
-    ).toBe("low");
-    const sonnet = patch(emptyGuild(), { preset: "sonnet-5" });
-    expect(sonnet.selection).toEqual({
-      provider: "claude_kiro",
-      model: "claude-sonnet-5",
-      effort: "high",
-    });
-    expect(sonnet.effort).toBe("high");
+    // Medium, or what medium runs as on a model without it.
+    for (const [preset, effort] of [
+      ["sol", "medium"],
+      ["grok-4.6-heavy", "medium"],
+      ["gemini-4-carbon", "medium"],
+      ["anthropic-sonnet-5-6", "medium"],
+      ["ds-deepseek-flash", "high"],
+      ["refuseless-glm-5.4", "high"],
+    ] as const) {
+      const row = patch(emptyGuild(), { preset });
+      expect(row.effort).toBe(effort);
+      expect(row.selection?.effort).toBe(effort);
+      expect(patch(emptyGuild(), { preset, effort: "low" }).effort).toBe("low");
+    }
   }
 });
 test("retired settings are rejected on writes and stripped from legacy reads", () => {
@@ -259,7 +260,7 @@ test("clearing effort is supported and does not alter unrelated settings", () =>
   expect(row.ultra_mode).toBe(true);
   expect(
     applyPatch(row, guildPatchSchema.parse({ effort: null })).selection?.effort,
-  ).toBe("max");
+  ).toBe("medium");
 });
 
 test("Ultra migrates independently from effort, including concrete model defaults and resets", () => {
@@ -282,8 +283,8 @@ test("Ultra migrates independently from effort, including concrete model default
     expect(row.effort).toBe("low");
     expect(row.ultra_mode).toBe(true);
     row = patch(row, { preset: "sol", effort: null });
-    expect(row.effort).toBe("max");
-    expect(row.selection?.effort).toBe("max");
+    expect(row.effort).toBe("medium");
+    expect(row.selection?.effort).toBe("medium");
     expect(row.ultra_mode).toBe(true);
     row = patch(row, { ultra_mode: false });
     expect(row.ultra_mode).toBe(false);
@@ -420,33 +421,33 @@ test("retired account selections become concrete defaults without affecting othe
     expect(normalizeGuild({ selection }).selection).toEqual(selection);
     expect(normalizeUserOverride({ selection }).selection).toEqual(selection);
   }
-  expect(
-    normalizeGuild({
-      selection: {
-        provider: "claude_max",
-        model: "claude-fable-5",
-        effort: "medium",
-      },
-    }).selection,
-  ).toEqual({
-    provider: "claude_max",
-    model: "claude-fable-5-2",
-    effort: "medium",
-  });
-  // The 5.1 wire id saved before Fable 5.2 reads as 5.2 on Claude Max only.
-  expect(
-    normalizeGuild({
-      selection: {
-        provider: "claude_max",
-        model: "claude-fable-5-1",
-        effort: "high",
-      },
-    }).selection,
-  ).toEqual({
-    provider: "claude_max",
-    model: "claude-fable-5-2",
-    effort: "high",
-  });
+  // Removed accounts and models: the default, or the server's choice, applies,
+  // and the effort saved with them goes too.
+  for (const [provider, model] of [
+    ["claude_kiro", "claude-opus-5"],
+    ["claude_max", "claude-fable-5-2"],
+    ["codex_gemini", "gemini-4-pro"],
+    ["codex_gemini", "gemini-4-flash"],
+  ] as const) {
+    const row = {
+      selection: { provider, model, effort: "xhigh" },
+      effort: "xhigh",
+      jev_enabled: false,
+    };
+    const guild = normalizeGuild(row);
+    expect(guild.selection).toEqual(emptyGuild().selection);
+    expect(guild.effort).toBe(emptyGuild().effort);
+    expect(guild.jev_enabled).toBe(false);
+    const user = normalizeUserOverride(row);
+    expect(user.selection).toBeNull();
+    expect(user.effort).toBeNull();
+    expect(user.jev_enabled).toBe(false);
+  }
+  for (const preset of ["fable-5", "gemini-4-pro"])
+    expect(
+      normalizeGuild({ subagent_model: { mode: "fixed", preset } })
+        .subagent_model,
+    ).toEqual({ mode: "auto" });
   expect(
     normalizeGuild({
       selection: {
@@ -462,13 +463,6 @@ test("retired account selections become concrete defaults without affecting othe
   expect(
     applyPatch(emptyGuild(), { preset: "plus-6-luna" }).selection?.model,
   ).toBe("gpt-6-luna");
-  expect(
-    applyPatch(emptyGuild(), { preset: "max-opus-5-5" }).selection,
-  ).toMatchObject({
-    provider: "claude_max",
-    model: "claude-opus-5-5",
-    effort: "high",
-  });
 });
 
 test("legacy fixed subagent models migrate and explicit policies survive normalization", () => {
@@ -750,11 +744,11 @@ test("Multi-Agent role policies default to the common policy, merge per field an
       preset: "sol",
       subagent_model: { mode: "fixed", preset: "pro-luna" },
       multi_agent_roles: {
-        reviewer: { model: { mode: "fixed", preset: "fable-5" } },
+        reviewer: { model: { mode: "fixed", preset: "anthropic-fable-5-2" } },
         worker: { model: { mode: "same" } },
       },
     }),
-  ).toEqual(["sol", "pro-luna", "fable-5"]);
+  ).toEqual(["sol", "pro-luna", "anthropic-fable-5-2"]);
 });
 
 test("Text Generation Model is a server setting: Haiku 5.5 medium by default, Anthropic API presets only (#118)", () => {
@@ -778,7 +772,6 @@ test("Text Generation Model is a server setting: Haiku 5.5 medium by default, An
   expect(isTextModelPreset("anthropic-opus-5-6")).toBe(true);
   expect(isTextModelPreset("anthropic-auto")).toBe(false);
   expect(isTextModelPreset("anthropic-workspace-haiku-5-5")).toBe(false);
-  expect(isTextModelPreset("max-opus-5-5")).toBe(false);
   expect(isTextModelPreset("sol")).toBe(false);
   expect(isTextModelPreset("nope")).toBe(false);
   // `none` is left out: Claude 5.x cannot switch thinking off.

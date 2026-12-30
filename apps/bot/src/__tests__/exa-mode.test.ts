@@ -59,14 +59,14 @@ test("exa auto drops Exa only where the provider's own search replaces it", () =
   ).toEqual([]);
   expect(
     surface({
-      PROVIDER: "claude_max",
-      CLAUDE_MAX_API_KEY: "fixture",
-      LLM_MODEL: "claude-opus-5-5",
+      PROVIDER: "codex_pro",
+      CODEX_PRO_API_KEY: "fixture",
+      LLM_MODEL: "gpt-6.1-sol",
     }),
   ).toEqual(expect.arrayContaining(["websearch", "web_fetch_exa"]));
 });
 
 test("exa off never turns on provider-native search", () => {
-  for (const provider of ["anthropic", "deepseek", "openai", "claude_max"])
+  for (const provider of ["anthropic", "deepseek", "openai", "codex_pro"])
     expect(nativeSearchFor({ provider, model: "m" }, "off", true)).toBe(false);
 });

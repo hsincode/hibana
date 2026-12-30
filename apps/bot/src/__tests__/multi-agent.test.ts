@@ -57,8 +57,8 @@ test("subagent start notice uses the catalog name and one task line", () => {
     subagentModelTitle({ provider: "chatgpt", model: "gpt-6.1-terra" }),
   ).toBe("GPT 6.1 Terra");
   expect(
-    subagentModelTitle({ provider: "claude_kiro", model: "claude-opus-5" }),
-  ).toBe("Claude Opus 5");
+    subagentModelTitle({ provider: "anthropic", model: "claude-opus-5-5" }),
+  ).toBe("Claude Opus 5.5");
   expect(subagentModelTitle({ provider: "custom", model: "gpt-oss-20b" })).toBe(
     "GPT Oss 20b",
   );
@@ -132,12 +132,12 @@ test("model/effort policies independently enforce same, fixed and agent choice, 
     }),
   ).toEqual({ provider: "codex_plus", model: "gpt-6-luna", effort: "high" });
   expect(selectChild(runtime, ctx, parent, { model: "plus-luna" }).effort).toBe(
-    "max",
+    "medium",
   );
   expect(runtime.resolve("g2", "u2").subagent_model).toEqual({ mode: "auto" });
-  expect(() => selectChild(runtime, ctx, parent, { model: "fable-5" })).toThrow(
-    "unavailable",
-  );
+  expect(() =>
+    selectChild(runtime, ctx, parent, { model: "anthropic-fable-5-2" }),
+  ).toThrow("unavailable");
   runtime.config.endpoints.codex_pro!.apiKey = "";
   expect(() =>
     selectChild(runtime, ctx, parent, { model: "pro-luna" }),

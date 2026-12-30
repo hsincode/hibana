@@ -164,8 +164,8 @@ test("records only Anthropic API requests and keeps unknown figures apart", () =
     at("2026-10-09T12:00:00Z"),
   );
   ledger.record(record());
-  // Claude Max is a subscription: it must not count as API spend.
-  ledger.record(record({ provider: "claude_max" }));
+  // Another account must not count as API spend.
+  ledger.record(record({ provider: "codex_pro" }));
   ledger.record(record({ usage_reported: false }));
   ledger.record(record({ model: "claude-new-model" }));
   const s = ledger.summary();

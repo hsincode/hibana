@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { AgentSections } from "./Agent";
+import { AgentSections, shownEffort } from "./Agent";
 import {
   api,
   apiCached,
@@ -137,7 +137,12 @@ function PersonalSettings({
                   label: "モデル",
                   value: selectionName(settings.selection) ?? "デフォルト",
                 },
-                { label: "effort", value: settings.effort ?? "デフォルト" },
+                {
+                  label: "effort",
+                  value: settings.effort
+                    ? shownEffort(settings.effort, settings.selection)
+                    : "デフォルト",
+                },
                 {
                   label: "コンテキスト",
                   value: personalContextLabel(settings.context),

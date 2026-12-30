@@ -296,13 +296,13 @@ describe("the effort", () => {
     expect(workspaceEffort({ ...haiku, effort: "none" })).toBe("low");
     expect(workspaceEffort({ ...haiku, effort: "xhigh" })).toBe("xhigh");
     expect(workspaceEffort({ ...opus, effort: "max" })).toBe("max");
-    expect(workspaceEffort({ ...opus, effort: null })).toBe("high");
+    expect(workspaceEffort({ ...opus, effort: null })).toBe("medium");
     expect(
       workspaceEffort({
         provider: "anthropic_workspace",
         model: "claude-sonnet-5-5",
       }),
-    ).toBe("high");
+    ).toBe("medium");
   });
 });
 

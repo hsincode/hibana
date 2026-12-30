@@ -1,4 +1,9 @@
 import { useEffect, useId, useState } from "react";
+import {
+  MODEL_PRESETS,
+  clampEffort,
+  type ReasoningEffort,
+} from "@hibana/shared/catalog";
 import { api } from "./api";
 import { Select } from "./controls";
 import { useTrackBotSync } from "./sync";
@@ -57,6 +62,14 @@ const EFFORT_LABEL: Record<string, string> = {
   xhigh: "XHigh",
   max: "Max",
 };
+
+/** そのモデルで実際に動く effort。モデルに無い段階は、bot と同じ読み替えをする。 */
+function runsAs(effort: string, preset: string): string {
+  const p = MODEL_PRESETS.find((x) => x.id === preset);
+  return p
+    ? clampEffort(effort as ReasoningEffort, p.model, p.provider)
+    : effort;
+}
 
 /** 入力された閾値。範囲外・1 セント未満の端数・数でないものは null。 */
 function parseThreshold(
@@ -188,7 +201,13 @@ export function BudgetFallbackPanel({ reloadKey }: { reloadKey: string }) {
                 <Select
                   aria-label="フォールバックモデル"
                   value={shown.preset}
-                  onValueChange={(preset) => setDraft({ ...shown, preset })}
+                  onValueChange={(preset) =>
+                    setDraft({
+                      ...shown,
+                      preset,
+                      effort: runsAs(shown.effort, preset),
+                    })
+                  }
                   disabled={saving}
                 >
                   {data.presets
@@ -204,15 +223,17 @@ export function BudgetFallbackPanel({ reloadKey }: { reloadKey: string }) {
                 <span>effort</span>
                 <Select
                   aria-label="フォールバックの effort"
-                  value={shown.effort}
+                  value={runsAs(shown.effort, shown.preset)}
                   onValueChange={(effort) => setDraft({ ...shown, effort })}
                   disabled={saving}
                 >
-                  {data.efforts.map((e) => (
-                    <option key={e} value={e}>
-                      {EFFORT_LABEL[e] ?? e}
-                    </option>
-                  ))}
+                  {data.efforts
+                    .filter((e) => runsAs(e, shown.preset) === e)
+                    .map((e) => (
+                      <option key={e} value={e}>
+                        {EFFORT_LABEL[e] ?? e}
+                      </option>
+                    ))}
                 </Select>
               </label>
               <label className="budget-field budget-field-threshold">
@@ -277,7 +298,8 @@ export function BudgetFallbackPanel({ reloadKey }: { reloadKey: string }) {
                 <dt>フォールバックモデル</dt>
                 <dd>
                   {label(shown.preset)} ·{" "}
-                  {EFFORT_LABEL[shown.effort] ?? shown.effort}
+                  {EFFORT_LABEL[runsAs(shown.effort, shown.preset)] ??
+                    shown.effort}
                 </dd>
               </div>
               <div>

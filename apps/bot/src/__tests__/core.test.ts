@@ -155,12 +155,13 @@ describe("runtime isolation", () => {
     const c = config();
     expect(c.endpoints.codex_plus?.apiKey).toBe("test-plus");
     expect(c.endpoints.codex_pro?.apiKey).toBe("");
-    expect(c.endpoints.claude_kiro?.apiKey).toBe("");
+    expect(c.endpoints.claude_kiro).toBeUndefined();
+    expect(c.endpoints.claude_max).toBeUndefined();
     expect(c.endpoints.opencode_go).toBeUndefined();
     expect(c.selection).toEqual({
       provider: "codex_plus",
       model: "gpt-6-luna",
-      effort: "max",
+      effort: "medium",
     });
     expect(
       loadConfig({
@@ -169,14 +170,8 @@ describe("runtime isolation", () => {
         LLM_MODEL: "gpt-5.6-luna",
       }).selection.model,
     ).toBe("gpt-6-luna");
-    expect(
-      loadConfig({
-        HIBANA_DATA_DIR: "/tmp/hibana-tests",
-        CLAUDE_MAX_API_KEY: "test-max",
-        PROVIDER: "claude_max",
-        LLM_MODEL: "claude-fable-5",
-      }).selection.model,
-    ).toBe("claude-fable-5-2");
+    for (const PROVIDER of ["CLAUDE_KIRO", "CLAUDE_MAX"])
+      expect(() => loadConfig({ PROVIDER })).toThrow("Unknown PROVIDER");
     expect(() => loadConfig({ PROVIDER: "CODEX_EVERYWHERE" })).toThrow();
     expect(() => loadConfig({ PROVIDER: "OPENCODE_GO" })).toThrow();
     expect(() => loadConfig({ LLM_TEMPERATURE: "NaN" })).toThrow();

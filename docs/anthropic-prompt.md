@@ -4,11 +4,11 @@
 
 ## システムプロンプト
 
-| プロバイダー                                                | システムプロンプト                                                                         |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `anthropic`（Auto を含む）                                  | `apps/bot/prompts/harness/anthropic.md` だけ                                               |
-| `anthropic_workspace`                                       | `apps/bot/prompts/harness/workspace.md`（Haiku Ultra は `workspace-ultra.md` を足す）      |
-| ほかのすべて（Claude Max・Claude Kiro・GPT・DeepSeek など） | `apps/bot/prompts/harness/codex.md` と、`harness.ts` が足す Environment の節と返信の決まり |
+| プロバイダー                       | システムプロンプト                                                                         |
+| ---------------------------------- | ------------------------------------------------------------------------------------------ |
+| `anthropic`（Auto を含む）         | `apps/bot/prompts/harness/anthropic.md` だけ                                               |
+| `anthropic_workspace`              | `apps/bot/prompts/harness/workspace.md`（Haiku Ultra は `workspace-ultra.md` を足す）      |
+| ほかのすべて（GPT・DeepSeek など） | `apps/bot/prompts/harness/codex.md` と、`harness.ts` が足す Environment の節と返信の決まり |
 
 - 選ぶのは `apps/bot/src/harness.ts` の `systemPrompt`。ターンのプロバイダーだけで決まる
 - ペルソナ・運用プロンプト（`apps/bot/prompt.md`）・コンテキスト・スキル・MCP の一覧は、どのプロバイダーでも同じ `# AGENTS.md instructions` の user メッセージで送る。`anthropic.md` は、そのメッセージに従うよう書いてある
@@ -24,12 +24,14 @@
 
 ## effort の推奨値
 
-モデルだけを選んで effort を指定しないときの値。Claude Opus 5.6 は `medium`（ガイドの出発点）、Fable も `medium`、ほかの Claude は `high`。
+モデルだけを選んで effort を指定しないときの値。どのプロバイダーのモデルも `medium`。`medium` の無いモデルは、次に強い段階にする（DeepSeek と Refuseless は `high`）。
+
+モデルごとに選べる段階は `packages/shared/src/catalog.ts` の `MODEL_EFFORTS` が唯一の表で、画面の選択肢・推奨値・bot が送る値（`apps/bot/src/llm.ts` の `wireEffort`）が同じ表を使う。保存済みの effort がモデルに無い段階のときは、次に強い段階、それも無ければ最も強い段階で送る。
 
 - モデルを選んだときに保存する値と、画面の初期値: `packages/shared/src/settings.ts` の `modelEffort`
 - 保存された effort が無いとき、`LLM_EFFORT` が無いときの既定、子エージェントのモデルを変えたとき: `apps/bot/src/config.ts` の `recommendedEffort`
 
-2 つは同じ値にそろえる（`anthropic-prompt.test.ts` が確かめる）。モデルの名前で決めるので、Anthropic Workspace の Opus 5.6 にも効く。すでに保存されている effort は書き換えない。
+2 つは同じ値にそろえる（`anthropic-prompt.test.ts` が確かめる）。Anthropic Workspace も同じ値になる。すでに保存されている effort は書き換えない。
 
 ## 途中経過
 

@@ -967,3 +967,15 @@ test("the first app settings take what most servers had, and the default on a ti
       .thread_compaction,
   ).toBe("cache");
 });
+
+test("trigger channels: a stored list is read as valid IDs, each once, within the cap", () => {
+  const id = (i: number) => String(400000000000000000n + BigInt(i));
+  // A row from before the field existed.
+  const { trigger_channels: _, ...before } = emptyGuild();
+  expect(normalizeGuild(before).trigger_channels).toEqual([]);
+  const read = (value: unknown) =>
+    normalizeGuild({ trigger_channels: value as string[] }).trigger_channels;
+  expect(read("x")).toEqual([]);
+  expect(read([id(1), "general", 5, id(1), id(2)])).toEqual([id(1), id(2)]);
+  expect(read(Array.from({ length: 60 }, (_, i) => id(i)))).toHaveLength(50);
+});

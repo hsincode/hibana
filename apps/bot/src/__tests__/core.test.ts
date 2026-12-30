@@ -90,6 +90,36 @@ describe("trigger parity", () => {
         false,
       );
   });
+  test("every message a person writes in a chosen channel or its threads triggers", () => {
+    const plain = { ...input, content: "hello" };
+    const guild = { ...emptyGuild(), trigger_channels: ["200", "201"] };
+    const at = (...channelIds: (string | null)[]) => ({ ...plain, channelIds });
+    expect(shouldRespond(at("200", null), guild)).toBe(true);
+    expect(shouldRespond(at("201", null), guild)).toBe(true);
+    // A thread, or a forum post: its own ID, then its parent's.
+    expect(shouldRespond({ ...at("900", "201"), thread: true }, guild)).toBe(
+      true,
+    );
+    expect(shouldRespond(at("202", null), guild)).toBe(false);
+    expect(shouldRespond(plain, guild)).toBe(false);
+    expect(shouldRespond(at("200", null), emptyGuild())).toBe(false);
+    // An image alone has no text.
+    expect(shouldRespond({ ...at("200"), content: "" }, guild)).toBe(true);
+    // What keeps the bot quiet elsewhere keeps it quiet here.
+    for (const gate of ["bot", "pinned", "system"])
+      expect(shouldRespond({ ...at("200"), [gate]: true }, guild)).toBe(false);
+    expect(shouldRespond({ ...at("200"), content: "// aside" }, guild)).toBe(
+      false,
+    );
+    expect(shouldRespond(at("200"), { ...guild, bot_disabled: true })).toBe(
+      false,
+    );
+    const threads = { ...guild, thread_only: true };
+    expect(shouldRespond(at("200", null), threads)).toBe(false);
+    expect(shouldRespond({ ...at("900", "200"), thread: true }, threads)).toBe(
+      true,
+    );
+  });
   test("/image is a text prefix on messages that already trigger", () => {
     const route = (
       content: string,

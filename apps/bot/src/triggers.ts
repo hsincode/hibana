@@ -40,6 +40,8 @@ export function shouldRespond(
     thread: boolean;
     title?: string;
     forumTitle?: string;
+    /** The channel it was written in and, for a thread, the thread's parent. */
+    channelIds?: (string | null)[];
   },
   guild: GuildRow,
   extra: string[] = [],
@@ -57,6 +59,7 @@ export function shouldRespond(
   return (
     input.dm ||
     input.mention ||
+    guild.trigger_channels.some((id) => input.channelIds?.includes(id)) ||
     matchesKeyword(input.content, words) ||
     (input.thread &&
       matchesKeyword(`${input.title || ""}\n${input.forumTitle || ""}`, words))

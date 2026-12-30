@@ -101,6 +101,7 @@
     "suppress_embeds",
     "text_model",
     "thread_only",
+    "trigger_channels",
     "ultra_mode"
   ],
   "userPatchKeys": [

@@ -45,6 +45,7 @@ import {
   fetchAutomationOptions,
   fetchBotGuilds,
   fetchGuildChannels,
+  fetchGuildForums,
   fetchMe,
   fetchUserGuilds,
   intersectGuilds,
@@ -242,6 +243,7 @@ export type AppHooks = {
   >;
   /** A server's text channels, in place of Discord's REST API. */
   listChannels?: (guildId: string) => Promise<DiscordChannel[]>;
+  listForums?: (guildId: string) => Promise<DiscordChannel[]>;
   /** A server's roles, voice channels and emojis, in place of Discord's REST API. */
   automationOptions?: (guildId: string) => Promise<AutomationOptions>;
 };
@@ -2513,7 +2515,13 @@ export function createApp(env: WebEnv, store: Store, hooks: AppHooks = {}) {
           const channels = hooks.listChannels
             ? await hooks.listChannels(params.id)
             : await fetchGuildChannels(env, params.id);
-          return { channels };
+          // Apart from `channels`, which are the ones a post can go to.
+          const forums = hooks.listForums
+            ? await hooks.listForums(params.id)
+            : hooks.listChannels
+              ? []
+              : await fetchGuildForums(env, params.id);
+          return { channels, forums };
         } catch {
           set.status = 502;
           return { error: "could not list the server's channels" };

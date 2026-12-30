@@ -48,7 +48,13 @@ const ANNOUNCEMENT_CHANNEL = 5;
 const CATEGORY = 4;
 const VOICE_CHANNEL = 2;
 const STAGE_CHANNEL = 13;
-type GuildChannels = { text: DiscordChannel[]; voice: DiscordChannel[] };
+const FORUM_CHANNEL = 15;
+const MEDIA_CHANNEL = 16;
+type GuildChannels = {
+  text: DiscordChannel[];
+  voice: DiscordChannel[];
+  forums: DiscordChannel[];
+};
 const channelsCache = new Map<string, CacheEntry<GuildChannels>>();
 
 /** A server's text and announcement channels, in Discord's order. */
@@ -57,6 +63,15 @@ export async function fetchGuildChannels(
   guildId: string,
 ): Promise<DiscordChannel[]> {
   return (await fetchChannels(env, guildId)).text;
+}
+
+/** A server's forum and media channels: nothing is posted in one itself, only
+ *  in its posts, which are threads. */
+export async function fetchGuildForums(
+  env: WebEnv,
+  guildId: string,
+): Promise<DiscordChannel[]> {
+  return (await fetchChannels(env, guildId)).forums;
 }
 
 async function fetchChannels(
@@ -102,6 +117,7 @@ async function fetchChannels(
   const value = {
     text: ofTypes(TEXT_CHANNEL, ANNOUNCEMENT_CHANNEL),
     voice: ofTypes(VOICE_CHANNEL, STAGE_CHANNEL),
+    forums: ofTypes(FORUM_CHANNEL, MEDIA_CHANNEL),
   };
   if (channelsCache.size > 500) channelsCache.clear();
   channelsCache.set(guildId, { at: now, value });

@@ -1176,6 +1176,8 @@ export class ToolRegistry {
           this.runtime.guild(ctx.guildId),
           this.runtime.config.extraTriggers,
         ),
+        // Set on the dashboard only: every message there is answered.
+        channels: this.runtime.guild(ctx.guildId).trigger_channels,
       };
     // The thread history is an app setting (#161): one value for every
     // server and DM, which only a Moderator or an Administrator may change.

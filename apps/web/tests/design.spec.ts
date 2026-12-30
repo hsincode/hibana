@@ -85,6 +85,9 @@ const scheduleChannels = [
   { id: "400000000000000001", name: "general", category: null },
   { id: "400000000000000002", name: "night-owls", category: "雑談" },
 ];
+const forumChannels = [
+  { id: "400000000000000003", name: "質問", category: null },
+];
 
 const catalog = {
   presets: [
@@ -261,7 +264,8 @@ async function mockApi(page: Page, retainSettings = false, canEdit?: boolean) {
             },
             ...edit,
           };
-    else if (path.endsWith("/channels")) data = { channels: scheduleChannels };
+    else if (path.endsWith("/channels"))
+      data = { channels: scheduleChannels, forums: forumChannels };
     else if (path === "/api/users")
       data = {
         users: [
@@ -3087,6 +3091,50 @@ test("a member who does not manage the server sees its pages read-only", async (
   ).toBeDisabled();
   expect(writes).toEqual([]);
 });
+
+for (const width of [1440, 390]) {
+  test(`trigger channels: several are picked without closing the menu, and persist: ${width}px`, async ({
+    page,
+  }) => {
+    const writes = await mockApi(page, true);
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/g/100/tools");
+    const row = page.locator('[data-row="g-trigger-channels"]');
+    const chips = row.getByRole("list", { name: "選んだチャンネル" });
+    await expect(row.getByText("選んだチャンネルはありません。")).toBeVisible();
+
+    await row.getByRole("button", { name: "チャンネルを選ぶ" }).click();
+    const item = (name: string) =>
+      page.getByRole("menuitemcheckbox", { name, exact: true });
+    await item("#general").click();
+    await item("雑談 / #night-owls").click();
+    await item("#質問").click();
+    await expect(item("#general")).toBeChecked();
+    await expect(item("#質問")).toBeChecked();
+    await item("雑談 / #night-owls").click();
+    await expect(item("雑談 / #night-owls")).not.toBeChecked();
+    await page.keyboard.press("Escape");
+    await expect(chips.getByRole("listitem")).toHaveText(["#general", "#質問"]);
+    await expect
+      .poll(() => writes.at(-1)?.body)
+      .toEqual({
+        trigger_channels: ["400000000000000001", "400000000000000003"],
+      });
+
+    await page.reload();
+    await expect(chips.getByRole("listitem")).toHaveText(["#general", "#質問"]);
+    await chips.getByRole("button", { name: "#general を外す" }).click();
+    await expect(chips.getByRole("listitem")).toHaveText(["#質問"]);
+    await expect
+      .poll(() => writes.at(-1)?.body)
+      .toEqual({ trigger_channels: ["400000000000000003"] });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+  });
+}
 
 test("those who manage the server get the same pages enabled", async ({
   page,

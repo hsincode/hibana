@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { parseStoredSchedules, type Schedule } from "@hibana/shared/schedules";
 import { createApp, type AppHooks } from "./create-app";
-import { canManageGuild } from "./discord";
+import {
+  canManageGuild,
+  fetchGuildChannels,
+  fetchGuildForums,
+} from "./discord";
 import { loadTestEnv } from "./env";
 import { MemoryStore } from "./store";
 
@@ -260,7 +264,7 @@ describe("scheduled actions API", () => {
       req(`/api/guilds/${GUILD}/channels`, { cookie: "sess-free" }),
     );
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ channels });
+    expect(await res.json()).toEqual({ channels, forums: [] });
 
     const failing = await setup({
       listChannels: async () => {
@@ -272,6 +276,31 @@ describe("scheduled actions API", () => {
     );
     expect(bad.status).toBe(502);
   });
+});
+
+test("forums are listed apart from the channels a post can go to", async () => {
+  const guild = "100000000000000077";
+  const real = globalThis.fetch;
+  globalThis.fetch = (async () =>
+    Response.json([
+      { id: "1", name: "話題", type: 4, position: 0 },
+      { id: "2", name: "general", type: 0, position: 0 },
+      { id: "3", name: "お知らせ", type: 5, position: 1 },
+      { id: "4", name: "質問", type: 15, position: 0, parent_id: "1" },
+      { id: "5", name: "絵", type: 16, position: 1, parent_id: "1" },
+      { id: "6", name: "通話", type: 2, position: 0 },
+    ])) as unknown as typeof fetch;
+  try {
+    const env = loadTestEnv();
+    const ids = (list: { id: string }[]) => list.map((c) => c.id);
+    expect(ids(await fetchGuildChannels(env, guild))).toEqual(["2", "3"]);
+    expect(await fetchGuildForums(env, guild)).toEqual([
+      { id: "4", name: "質問", category: "話題" },
+      { id: "5", name: "絵", category: "話題" },
+    ]);
+  } finally {
+    globalThis.fetch = real;
+  }
 });
 
 describe("canManageGuild", () => {

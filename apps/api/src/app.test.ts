@@ -1076,6 +1076,43 @@ describe("guild settings", () => {
     expect(bad.status).toBe(400);
   });
 
+  test("trigger channels persist, replace the list and reach the bot's snapshot", async () => {
+    const { app, store } = await setup();
+    const [a, b] = ["400000000000000001", "400000000000000002"];
+    const patch = (body: unknown) =>
+      app.handle(
+        req("/api/guilds/g1/settings", {
+          method: "PATCH",
+          cookie: "sess-admin",
+          body: JSON.stringify(body),
+        }),
+      );
+    expect((await patch({ trigger_channels: [a, b, a] })).status).toBe(200);
+    expect((await store.getGuild("g1")).trigger_channels).toEqual([a, b]);
+    expect((await store.getGuild("g2")).trigger_channels).toEqual([]);
+    // Another field, and the reset of the words, leave the channels alone.
+    await patch({ extra_triggers: null, disabled_triggers: [] });
+    expect((await store.getGuild("g1")).trigger_channels).toEqual([a, b]);
+    const snapshot = await app.handle(
+      req("/internal/snapshot", {
+        headers: { authorization: "Bearer test-internal" },
+      }),
+    );
+    expect(await snapshot.json()).toMatchObject({
+      guilds: { g1: { trigger_channels: [a, b] } },
+    });
+    for (const bad of [
+      ["general"],
+      null,
+      Array.from({ length: 51 }, (_, i) =>
+        String(400000000000000000n + BigInt(i)),
+      ),
+    ])
+      expect((await patch({ trigger_channels: bad })).status).toBe(400);
+    expect((await patch({ trigger_channels: [] })).status).toBe(200);
+    expect((await store.getGuild("g1")).trigger_channels).toEqual([]);
+  });
+
   test("patch is isolated per guild", async () => {
     const { app, store } = await setup();
     const res = await app.handle(

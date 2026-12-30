@@ -261,6 +261,10 @@ export const mcpUrlSchema = z
     },
   );
 
+/** Channels a server may have the bot answer every message in (#242). */
+export const TRIGGER_CHANNELS_MAX = 50;
+const channelIdSchema = z.string().regex(/^\d{17,20}$/, "not a Discord ID");
+
 /** Partial PATCH body. Legacy null writes are materialized as default values. */
 export const guildPatchSchema = z
   .object({
@@ -299,6 +303,8 @@ export const guildPatchSchema = z
       .max(TRIGGER_EXTRA_MAX)
       .nullable(),
     disabled_triggers: z.array(triggerWordSchema).max(BUILTIN_TRIGGERS.length),
+    // Channels where every message a person writes is answered. The whole list.
+    trigger_channels: z.array(channelIdSchema).max(TRIGGER_CHANNELS_MAX),
     context_text: z.string().max(USER_CONTEXT_MAX).nullable(),
     persona_override: z.boolean(),
     context_clear: z.boolean(),
@@ -307,6 +313,13 @@ export const guildPatchSchema = z
   .strict();
 
 export type GuildPatch = z.infer<typeof guildPatchSchema>;
+
+/** A stored list as the bot may use it: IDs only, each once, within the cap. */
+function normalizeTriggerChannels(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const ids = value.filter((id) => channelIdSchema.safeParse(id).success);
+  return [...new Set<string>(ids)].slice(0, TRIGGER_CHANNELS_MAX);
+}
 
 /**
  * A server's settings. The app settings (#161: temperature, exa, the thread
@@ -334,6 +347,8 @@ export type GuildRow = {
   jev_task_enabled: boolean | null;
   extra_triggers: string[] | null;
   disabled_triggers: string[];
+  /** Channels where every message is answered, their threads included. */
+  trigger_channels: string[];
   context: { text: string; persona_override: boolean } | null;
 };
 
@@ -357,6 +372,7 @@ export const emptyGuild = (): GuildRow => ({
   jev_task_enabled: false,
   extra_triggers: [],
   disabled_triggers: [],
+  trigger_channels: [],
   context: { text: "", persona_override: false },
 });
 
@@ -749,6 +765,8 @@ export function applyPatch(
     if (patch.extra_triggers !== undefined) next.extra_triggers = extra;
     next.disabled_triggers = disabled;
   }
+  if (patch.trigger_channels !== undefined)
+    next.trigger_channels = patch.trigger_channels;
   if (patch.context_clear) {
     next.context = { text: "", persona_override: false };
   } else if (
@@ -999,6 +1017,7 @@ export function normalizeGuild(
     textModelSchema.safeParse(defaults.text_model).data ?? {
       ...DEFAULT_TEXT_MODEL,
     };
+  row.trigger_channels = normalizeTriggerChannels(row.trigger_channels);
   return normalizeMode(row);
 }
 

@@ -632,6 +632,11 @@ kbd {
   max-height: min(320px, var(--radix-select-content-available-height));
   overflow: hidden;
 }
+/* チャンネルの一覧は長くなりうるので、画面に収めて中で送る */
+.pop.channel-menu {
+  max-width: min(420px, calc(100vw - 24px));
+  max-height: min(320px, var(--radix-dropdown-menu-content-available-height));
+}
 .pop-label {
   display: flex;
   align-items: center;

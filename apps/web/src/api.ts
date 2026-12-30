@@ -166,6 +166,8 @@ export type GuildSettings = Record<string, unknown> & {
   text_model?: { preset: string; effort: string } | null;
   extra_triggers?: string[] | null;
   disabled_triggers?: string[];
+  /** 発言すべてに応答するチャンネル。旧 API は返さない。 */
+  trigger_channels?: string[];
   context?: { text: string; persona_override: boolean } | null;
 };
 

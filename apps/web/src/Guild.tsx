@@ -31,6 +31,7 @@ import { GUILD_PAGES, LEGACY_SECTION_PAGE, guildPath } from "./nav";
 import { Row, SaveMarksContext, useReportSave, useRowTarget } from "./save";
 import { ContextSection, useOptimisticPatch, type PatchFn } from "./settings";
 import { SkillManager } from "./Skills";
+import { TriggerChannels } from "./TriggerChannels";
 import { FALLBACK_TRIGGERS, TriggerEditor } from "./Triggers";
 import {
   Alert,
@@ -254,6 +255,7 @@ export function GuildPage() {
             {!canEdit && <ManageNote />}
             {page.path === "tools" && (
               <ToolsSections
+                guildId={id}
                 catalog={cat}
                 settings={settings}
                 role={me?.role}
@@ -301,11 +303,13 @@ export function GuildPage() {
 
 /** ツールと挙動: MCP・挙動・トリガー。temperature などは全体の設定（#161）。 */
 function ToolsSections({
+  guildId,
   catalog: c,
   settings: s,
   role,
   patch,
 }: {
+  guildId: string;
   catalog: Catalog;
   settings: GuildSettings;
   role: string | undefined;
@@ -439,6 +443,16 @@ function ToolsSections({
         disabled={s.disabled_triggers ?? []}
         patch={patch}
       />
+
+      {/* 旧 API はこの項目を知らず、保存を断るので出さない。 */}
+      {s.trigger_channels && (
+        <TriggerChannels
+          guildId={guildId}
+          selected={s.trigger_channels}
+          threadOnly={s.thread_only ?? false}
+          patch={patch}
+        />
+      )}
     </>
   );
 }

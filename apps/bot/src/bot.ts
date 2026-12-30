@@ -466,6 +466,7 @@ export class Hibana {
             thread && m.channel.parent?.type === 15
               ? m.channel.parent.name
               : undefined,
+          channelIds: [m.channelId, thread ? m.channel.parentId : null],
         },
         guild,
         this.config.extraTriggers,

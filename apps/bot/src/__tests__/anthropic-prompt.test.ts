@@ -48,6 +48,17 @@ test("an Anthropic turn gets its own system prompt, whatever the model and with 
   }
 });
 
+test("the Anthropic prompt says how long a reply is, and asks for an opening line on longer work only", async () => {
+  // #226: splitting the prompt off (#224) dropped the shared prompt's
+  // conciseness rules without anything noticing.
+  const own = await readFile(join(prompts, "anthropic.md"), "utf8");
+  expect(own).toContain("Keep replies short by default");
+  expect(own).toContain("leave out details they did not ask for");
+  expect(own).not.toContain("include everything");
+  expect(own).toContain("When the work will take several steps");
+  expect(own).not.toContain("Before your first tool call of a turn");
+});
+
 test("every other provider keeps the shared system prompt, byte for byte", async () => {
   const shared = await readFile(join(prompts, "codex.md"), "utf8");
   const others = [

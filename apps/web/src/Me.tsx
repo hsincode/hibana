@@ -45,9 +45,7 @@ function overrideCount(s: UserSettings): number {
     s.multi_agent_roles,
     s.jev_enabled,
     s.jev_task_enabled,
-    s.context && (s.context.text.trim() || s.context.persona_override)
-      ? s.context
-      : null,
+    s.context,
   ].filter((v) => v != null).length;
 }
 
@@ -144,7 +142,7 @@ function PersonalSettings({
                     : "デフォルト",
                 },
                 {
-                  label: "コンテキスト",
+                  label: "ペルソナ",
                   value: personalContextLabel(settings.context),
                 },
               ]}
@@ -159,8 +157,7 @@ function PersonalSettings({
               />
               <ContextSection
                 scope="me"
-                value={settings.context?.text ?? ""}
-                personaOverride={settings.context?.persona_override ?? false}
+                value={settings.context ?? null}
                 draft={draft}
                 onDraft={setDraft}
                 patch={patch}

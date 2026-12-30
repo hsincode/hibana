@@ -486,7 +486,7 @@
     "type": "function",
     "function": {
       "name": "get_user_context",
-      "description": "Show standing extra system instructions. In a Discord server this is the **server-wide** サーバーコンテキスト (every speaker shares it). In a DM it is this author's only. Returns text, persona_override, char count, and scope. Use before set_user_context so you can merge instead of overwriting.",
+      "description": "Show the persona in use. In a Discord server this is normally the **server-wide** one (every speaker shares it); in a DM, this author's only. Returns persona (default | sherry | hiro | anan | hibana | custom) and text, the full persona text in use. Read it before set_user_context.",
       "parameters": {
         "type": "object",
         "properties": {},
@@ -498,17 +498,18 @@
     "type": "function",
     "function": {
       "name": "set_user_context",
-      "description": "Set or clear standing extra system instructions. In a Discord server this updates the **server-wide** サーバーコンテキスト (every speaker shares the same prefix on the next user message). In a DM it updates this author only. History is not cleared. Use for standing rules: personality, speaking style, bans, preferences. persona_override=true drops the default persona.md (identity / 言語 / 口調) so this text becomes the personality; prompt.md (失敗しやすい点だけ) stays. Turn it ON when replacing the bot's default persona; leave OFF (or omit) to keep persona.md and just add extra rules. mode=append merges onto the existing text (blank line). Default replace. Get first when something is already set, unless the user asked to replace. clear=true removes text and the override flag (guilds stay un-seeded).",
+      "description": "Pick a preset persona, or write a custom one. In a Discord server this changes the **server-wide** persona (every speaker, from the next user message). In a DM it changes this author's only. History is not cleared. A custom text replaces the preset persona as a whole. To add a standing rule (style, bans, preferences) and keep the current persona, use mode=append: it copies the current persona text, a preset's included, and adds the rule after it. prompt.md stays in every case. clear=true returns to the default.",
       "parameters": {
         "type": "object",
         "properties": {
           "text": {
             "type": "string",
-            "description": "Full (replace) or extra (append) standing system instructions"
+            "description": "The whole custom persona (replace) or the rule to add (append)"
           },
-          "persona_override": {
-            "type": "boolean",
-            "description": "If true, omit persona.md and let text own identity/tone. Omit to keep the current flag."
+          "persona": {
+            "type": "string",
+            "enum": ["default", "sherry", "hiro", "anan", "hibana"],
+            "description": "default = 桜羽エマ, sherry = 橘シェリー, hiro = 二階堂ヒロ, anan = 夏目アンアン, hibana = 火花. Omit when giving text."
           },
           "mode": {
             "type": "string",
@@ -516,7 +517,7 @@
           },
           "clear": {
             "type": "boolean",
-            "description": "If true, delete the standing context (ignore other fields)"
+            "description": "If true, delete the custom text and return to the default (ignore other fields)"
           }
         }
       }

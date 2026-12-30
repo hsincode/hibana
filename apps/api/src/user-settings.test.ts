@@ -5,6 +5,7 @@ import { describe, expect, test } from "bun:test";
 import { createApp } from "./create-app";
 import { loadTestEnv } from "./env";
 import type { Role } from "./roles";
+import { normalizeContext } from "./settings";
 import { MemoryStore } from "./store";
 
 const USERS: [id: string, role: Role][] = [
@@ -56,7 +57,7 @@ describe("another user's personal settings (#175)", () => {
     const { store, call } = await setup();
     await store.putUserOverride("free-1", {
       ...(await store.getUserOverride("free-1")),
-      context: { text: "タメ口で", persona_override: false },
+      context: normalizeContext({ text: "タメ口で" }),
     });
 
     const read = await call("admin-1", settingsOf("free-1"));

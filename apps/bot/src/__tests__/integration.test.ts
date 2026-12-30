@@ -591,9 +591,9 @@ test("bot patches the actual API contract and retired database fields never leak
     );
     await runtime.setContext(undefined, "20000", {
       text: "personal",
-      persona_override: true,
     });
     expect(runtime.resolve(undefined, "20000").context).toEqual({
+      persona: "custom",
       text: "personal",
       persona_override: true,
     });

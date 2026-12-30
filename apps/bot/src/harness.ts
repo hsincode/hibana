@@ -7,6 +7,7 @@ import codex from "./tools/codex-definitions.json";
 import { collaborationNames } from "./multi-agent-policy";
 import { subagentMode } from "@hibana/shared/settings";
 import { roleCatalogText } from "./agent-roles";
+import { personaText } from "./persona";
 import { mcpCatalog } from "./tools/mcp";
 import { requestUserInputTool } from "./tools/questions";
 
@@ -320,10 +321,7 @@ export async function promptSections(
       throw e;
     });
   const operational = await read(runtime.config.promptFile);
-  const persona = settings.context?.persona_override
-    ? ""
-    : (await read(runtime.config.personaFile)) ||
-      "You are Hibana (火花), a helpful Discord assistant. Respond naturally in Japanese unless asked otherwise.";
+  const { persona, custom } = await personaText(runtime, settings.context);
   const system = await systemPrompt(settings.selection.provider);
   const delegation =
     runtime.config.toolsEnabled &&
@@ -338,7 +336,7 @@ export async function promptSections(
     sections: {
       persona,
       operational,
-      context: settings.context?.text || "",
+      context: custom,
       workspace: `Workspace: /workspace. This workspace is isolated to ${ctx.thread ? "this thread" : ctx.guildId ? "this guild" : "this DM"}. Host secrets are unavailable.`,
       skills,
       mcp: mcpCatalog(runtime, ctx.guildId),

@@ -3,7 +3,12 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { BetaManagedAgentsUserMessageEventParams } from "@anthropic-ai/sdk/resources/beta/sessions/events";
-import { emptyGuild, emptyUserOverride } from "@hibana/shared/settings";
+import {
+  emptyGuild,
+  emptyUserOverride,
+  normalizeContext,
+  PERSONA_PRESETS,
+} from "@hibana/shared/settings";
 import { loadConfig } from "../config";
 import { assemblePrompt } from "../harness";
 import { Runtime } from "../runtime";
@@ -203,21 +208,20 @@ describe("the context block", () => {
 
     runtime.snapshot.guilds["1"] = {
       ...emptyGuild(),
-      context: { text: "Reply in English.", persona_override: false },
+      context: normalizeContext({ text: "Reply in English." }),
     };
     const server = await workspaceContextBlock(
       runtime,
       context({ guildId: "1" }),
     );
     expect(server).toContain(
-      `${PERSONA}\n<instructions>\nReply in English.\n</instructions>\n<place>`,
+      `<hibana_context>\n<instructions>\nReply in English.\n</instructions>\n<place>`,
     );
     expect(server).not.toMatch(/<skills>|<workspace>/);
-    // A person's own context replaces the server's for their turns, and one
-    // that overrides the persona leaves the default persona out.
+    // A person's own context replaces the server's for their turns.
     runtime.snapshot.user_overrides["20"] = {
       ...emptyUserOverride(),
-      context: { text: "You are Aki.", persona_override: true },
+      context: normalizeContext({ text: "You are Aki." }),
     };
     const own = await workspaceContextBlock(runtime, context({ guildId: "1" }));
     expect(own).toStartWith(
@@ -268,8 +272,8 @@ describe("the context block", () => {
   });
 
   // Decision record: #179. A deployment without PERSONA_FILE gets Hibana's
-  // standard persona, wherever the bot is started from; turning persona
-  // override on still leaves it out. Both prompt paths read the same file.
+  // standard persona, wherever the bot is started from; a preset or a custom
+  // persona takes its place. Both prompt paths read the same files.
   test("without PERSONA_FILE, carries the standard persona wherever the bot is started", async () => {
     const { PERSONA_FILE: _, ...rest } = env();
     const cwd = process.cwd();
@@ -280,7 +284,7 @@ describe("the context block", () => {
     } finally {
       process.chdir(cwd);
     }
-    const standard = "# ROLE: 火花 (Hibana/Sparxie)";
+    const standard = "# ROLE: 桜羽エマ";
     const block = await workspaceContextBlock(runtime, context());
     expect(block).toContain(`<persona>\n${standard}`);
     expect(block).not.toContain("a helpful Discord assistant");
@@ -289,7 +293,7 @@ describe("the context block", () => {
 
     runtime.snapshot.guilds["1"] = {
       ...emptyGuild(),
-      context: { text: "You are Aki.", persona_override: true },
+      context: normalizeContext({ text: "You are Aki." }),
     };
     const server = context({ guildId: "1" });
     expect(await workspaceContextBlock(runtime, server)).not.toContain(
@@ -298,6 +302,23 @@ describe("the context block", () => {
     expect(
       JSON.stringify(await assemblePrompt(runtime, server, "")),
     ).not.toContain(standard);
+
+    // Every preset ships its text, and is sent alone: the custom text kept
+    // beside it stays out.
+    for (const { id, label } of PERSONA_PRESETS) {
+      runtime.snapshot.guilds["1"] = {
+        ...emptyGuild(),
+        context: normalizeContext({ persona: id, text: "You are Aki." }),
+      };
+      for (const sent of [
+        await workspaceContextBlock(runtime, server),
+        JSON.stringify(await assemblePrompt(runtime, server, "")),
+      ]) {
+        expect(sent).toContain(`# ROLE: ${label}`);
+        expect(sent.match(/# ROLE:/g)).toHaveLength(1);
+        expect(sent).not.toContain("You are Aki.");
+      }
+    }
   });
 
   test("the digest changes exactly when the block does", async () => {
@@ -325,7 +346,7 @@ describe("the context block", () => {
     ).not.toBe(contextDigest(block));
     runtime.snapshot.guilds["1"] = {
       ...emptyGuild(),
-      context: { text: "Reply in English.", persona_override: false },
+      context: normalizeContext({ text: "Reply in English." }),
     };
     expect(
       contextDigest(

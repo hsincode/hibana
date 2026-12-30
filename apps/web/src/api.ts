@@ -6,6 +6,7 @@ import type {
   SubagentEffort,
   SubagentMode,
   ServiceTier,
+  PersonaContext,
 } from "@hibana/shared/settings";
 const API =
   (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(
@@ -168,7 +169,7 @@ export type GuildSettings = Record<string, unknown> & {
   disabled_triggers?: string[];
   /** 発言すべてに応答するチャンネル。旧 API は返さない。 */
   trigger_channels?: string[];
-  context?: { text: string; persona_override: boolean } | null;
+  context?: PersonaContext | null;
 };
 
 /** Independent personal settings, initialized with concrete defaults. */
@@ -188,7 +189,7 @@ export type UserSettings = {
   subagent_effort?: SubagentEffort | null;
   jev_enabled?: boolean | null;
   jev_task_enabled?: boolean | null;
-  context?: { text: string; persona_override: boolean } | null;
+  context?: PersonaContext | null;
 };
 
 /** GET /api/app-settings（#161）。全サーバーと DM で 1 つの値。 */

@@ -1,5 +1,6 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import {
+  normalizeContext,
   normalizeGuild,
   normalizeUserOverride,
   guildPatchSchema,
@@ -978,4 +979,52 @@ test("trigger channels: a stored list is read as valid IDs, each once, within th
   expect(read("x")).toEqual([]);
   expect(read([id(1), "general", 5, id(1), id(2)])).toEqual([id(1), id(2)]);
   expect(read(Array.from({ length: 60 }, (_, i) => id(i)))).toHaveLength(50);
+});
+
+describe("persona", () => {
+  const patched = (context: unknown, patch: Parameters<typeof applyPatch>[1]) =>
+    applyPatch(normalizeGuild({ context } as Partial<GuildRow>), patch).context;
+
+  test("reads a context stored before personas", () => {
+    for (const persona_override of [true, false])
+      expect(normalizeContext({ text: "Aki", persona_override })).toEqual({
+        persona: "custom",
+        text: "Aki",
+        persona_override: true,
+      });
+    expect(
+      normalizeContext({ text: " ", persona_override: true }).persona,
+    ).toBe("default");
+    expect(normalizeContext({ persona: "gone", text: "" }).persona).toBe(
+      "default",
+    );
+  });
+
+  test("a server keeps its custom text while a preset is picked", () => {
+    const preset = patched({ text: "Aki" }, { persona: "hiro" });
+    expect(preset).toEqual({
+      persona: "hiro",
+      text: "Aki",
+      persona_override: false,
+    });
+    expect(patched(preset, { persona: "custom" })?.persona).toBe("custom");
+    // A client from before `persona` sends a text alone.
+    expect(patched(preset, { context_text: "Mio" })?.persona).toBe("custom");
+    expect(patched(preset, { context_text: "" })?.persona).toBe("default");
+    // Its flag alone changes nothing.
+    expect(patched(preset, { persona_override: true })).toEqual(preset);
+    expect(patched(preset, { context_clear: true })?.text).toBe("");
+  });
+
+  test("a personal persona is null until one is picked", () => {
+    const pick = (patch: Parameters<typeof applyUserOverridePatch>[1]) =>
+      applyUserOverridePatch(emptyUserOverride(), patch);
+    // The standard persona, picked on purpose, does not follow the server.
+    const own = pick({ persona: "default" });
+    expect(own.context?.persona).toBe("default");
+    expect(isEmptyUserOverride(own)).toBe(false);
+    expect(applyUserOverridePatch(own, { persona: null }).context).toBeNull();
+    expect(pick({ persona: "custom", context_text: "" }).context).toBeNull();
+    expect(pick({ context_text: "Aki" }).context?.persona).toBe("custom");
+  });
 });

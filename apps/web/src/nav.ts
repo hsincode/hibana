@@ -15,7 +15,7 @@ export const GUILD_PAGES: {
 }[] = [
   { path: "", label: "エージェント", autosave: true },
   { path: "tools", label: "ツールと挙動", autosave: true },
-  { path: "context", label: "コンテキスト", autosave: true },
+  { path: "context", label: "ペルソナ", autosave: true },
   { path: "skills", label: "スキル" },
   { path: "artifacts", label: "成果物", wide: true },
   { path: "schedules", label: "定時アクション" },
@@ -57,8 +57,7 @@ export const GUILD_SETTINGS: { label: string; page: string; row: string }[] = [
   { label: "Text Generation Model", page: "tools", row: "g-text-model" },
   { label: "トリガーワード", page: "tools", row: "g-triggers" },
   { label: "トリガーチャンネル", page: "tools", row: "g-trigger-channels" },
-  { label: "サーバーコンテキスト", page: "context", row: "g-context" },
-  { label: "persona override", page: "context", row: "g-persona" },
+  { label: "ペルソナ", page: "context", row: "g-context" },
 ];
 
 /** 全体の設定（#161）のページ。 */

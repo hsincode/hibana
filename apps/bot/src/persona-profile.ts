@@ -8,8 +8,9 @@ import {
 } from "@hibana/shared/settings";
 import { atomicJson, readJson } from "./io";
 
-/** What a server shows for the bot; null is the bot's own, global one. */
-export type Profile = { name: string | null; avatar: Buffer | null };
+/** What a server shows for the bot; a null avatar is the bot's own, global
+ *  one. */
+export type Profile = { name: string; avatar: Buffer | null };
 
 export interface ProfileTarget {
   /** Every server the bot is in; `ready` is false during a Discord outage. */
@@ -22,13 +23,16 @@ const TICK_MS = 5_000;
 /** Discord limits how often an avatar may change. */
 const RETRY_MS = 10 * 60_000;
 
-/** The profile a preset gives. The bot itself is 桜羽エマ, so the default
- *  clears what another preset set; 火花 has a name and no icon. */
+/** The profile a preset gives. The bot's own icon is 桜羽エマ's, so the
+ *  default clears the server's; its own name is not (Ema), so the default
+ *  sets one. 火花 has a name and no icon. */
 export async function presetProfile(id: PersonaPreset): Promise<Profile> {
-  if (id === "default") return { name: null, avatar: null };
   return {
     name: PERSONA_PRESETS.find((p) => p.id === id)!.label,
-    avatar: id === "hibana" ? null : await readFile(join(ICONS, `${id}.png`)),
+    avatar:
+      id === "default" || id === "hibana"
+        ? null
+        : await readFile(join(ICONS, `${id}.png`)),
   };
 }
 

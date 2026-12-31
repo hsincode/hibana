@@ -42,7 +42,7 @@ async function setup() {
   return { personas, guilds, state, make, names };
 }
 
-test("a server gets the picked preset's name and icon once, and the default clears them", async () => {
+test("a server gets the picked preset's name and icon once, and the default brings 桜羽エマ back", async () => {
   const t = await setup();
   const profiles = await t.make();
   // Nothing was picked: a nickname people gave the bot stays.
@@ -67,7 +67,7 @@ test("a server gets the picked preset's name and icon once, and the default clea
   await next.sync();
   expect(t.names().slice(1)).toEqual([
     ["a", "火花", false],
-    ["a", null, false],
+    ["a", "桜羽エマ", false],
   ]);
 });
 
@@ -100,7 +100,7 @@ test("a refused change is tried again later, and an unavailable server waits", a
 test("every preset has a profile, and its icon is a PNG", async () => {
   for (const { id, label } of PERSONA_PRESETS) {
     const { name, avatar } = await presetProfile(id);
-    expect(name).toBe(id === "default" ? null : label);
+    expect(name).toBe(label);
     if (["default", "hibana"].includes(id)) expect(avatar).toBeNull();
     else expect(avatar!.subarray(1, 4).toString()).toBe("PNG");
   }

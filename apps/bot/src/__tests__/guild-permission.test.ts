@@ -221,6 +221,15 @@ describe("settings tools", () => {
       staff.ctx,
     );
     expect(staff.rt.guild("g1").context?.text).toBe("be brief");
+    // Adding a rule to a preset keeps the preset's text in front of it.
+    const call = (args: Record<string, string>) =>
+      staff.registry.execute("set_user_context", args, staff.ctx);
+    await call({ persona: "sherry" });
+    expect(staff.rt.guild("g1").context?.persona).toBe("sherry");
+    await call({ text: "be brief", mode: "append" });
+    const context = staff.rt.guild("g1").context;
+    expect(context?.persona).toBe("custom");
+    expect(context?.text).toMatch(/^# ROLE: 橘シェリー[^]*\n\nbe brief$/);
     expect(staff.fetched).toEqual([]);
   });
 });

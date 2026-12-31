@@ -4,6 +4,7 @@ import {
   emptyAppSettings,
   emptyGuild,
   emptyUserOverride,
+  normalizeContext,
   subagentModePatch,
 } from "@hibana/shared/settings";
 import { AUTO_ROUTE_FALLBACK, modelName } from "@hibana/shared/catalog";
@@ -187,9 +188,18 @@ async function mockApi(page: Page, retainSettings = false, canEdit?: boolean) {
           effort: "max",
         },
         effort: "max",
+        ...(path === "/api/me/settings" ? { context: null } : {}),
         ...(retainSettings ? settingsByPath.get(path) : {}),
         ...body,
       };
+      if (body?.persona !== undefined)
+        saved.context =
+          body.persona === null
+            ? null
+            : normalizeContext({
+                persona: body.persona,
+                text: body.context_text ?? saved.context?.text,
+              });
       settingsByPath.set(path, saved);
       data = { settings: saved, ...edit };
     } else if (path.endsWith("/skills"))
@@ -825,7 +835,7 @@ test("capture review gallery", async ({ page }) => {
     ["servers", "/", "サーバー一覧"],
     ["guild-agent", "/g/100", "サーバー設定: エージェント"],
     ["guild-tools", "/g/100/tools", "サーバー設定: ツールと挙動"],
-    ["guild-context", "/g/100/context", "サーバー設定: コンテキスト"],
+    ["guild-context", "/g/100/context", "サーバー設定: ペルソナ"],
     ["guild-artifacts", "/g/100/artifacts", "サーバー設定: 成果物"],
     ["personal-settings", "/me", "マイ設定"],
     ["skills", "/g/100/skills", "サーバー設定: スキル"],
@@ -1323,7 +1333,7 @@ test("server settings are split into pages, reachable from the tab strip at ever
   const headings: Record<string, string> = {
     "": "/switch モデル",
     tools: "MCP",
-    context: "サーバーコンテキスト",
+    context: "ペルソナ",
     skills: "スキル",
     artifacts: "成果物",
     schedules: "定時アクション",
@@ -3055,7 +3065,9 @@ test("a member who does not manage the server sees its pages read-only", async (
     await expect(button).toBeDisabled();
 
   await page.goto("/g/100/context");
-  await expect(page.getByRole("textbox").first()).toBeDisabled();
+  await expect(
+    page.getByRole("combobox", { name: "プリセット", exact: true }),
+  ).toBeDisabled();
 
   await page.goto("/g/100/skills");
   await expect(note).toBeVisible();
@@ -3156,4 +3168,58 @@ test("those who manage the server get the same pages enabled", async ({
   await expect(
     page.getByRole("button", { name: "永久化", exact: true }),
   ).toBeEnabled();
+});
+
+test("a persona preset saves when picked, and a custom one when its text is saved", async ({
+  page,
+}) => {
+  const writes = await mockApi(page, true);
+  const preset = page.getByRole("combobox", { name: "プリセット" });
+  const text = page.getByRole("textbox", { name: "カスタムの文章" });
+  const save = page.getByRole("button", { name: "保存", exact: true });
+  const pick = async (name: string) => {
+    await preset.click();
+    await page.getByRole("option", { name, exact: true }).click();
+    await expect(preset).toContainText(name);
+  };
+  const sent = () =>
+    writes.filter((w) => w.path.endsWith("/settings")).map((w) => w.body);
+
+  await page.goto("/g/100/context");
+  await expect(preset).toContainText("デフォルト（桜羽エマ）");
+  await expect(text).toHaveCount(0);
+  await expect(page.getByText("persona override")).toHaveCount(0);
+
+  await pick("橘シェリー");
+  await expect.poll(sent).toEqual([{ persona: "sherry" }]);
+  await expect(text).toHaveCount(0);
+
+  // Opening the box saves nothing, and an empty text cannot be saved.
+  await pick("カスタム");
+  await expect(save).toBeDisabled();
+  await text.fill("あなたは秋です。");
+  await save.click();
+  await expect
+    .poll(sent)
+    .toEqual([
+      { persona: "sherry" },
+      { persona: "custom", context_text: "あなたは秋です。" },
+    ]);
+  await expect(save).toBeDisabled();
+
+  // The text is still there after a preset and a reload.
+  await pick("二階堂ヒロ");
+  await expect.poll(() => sent().length).toBe(3);
+  await page.reload();
+  await expect(preset).toContainText("二階堂ヒロ");
+  await pick("カスタム");
+  await expect(text).toHaveValue("あなたは秋です。");
+
+  // A personal setting has the server's persona to go back to.
+  await page.goto("/me");
+  await expect(preset).toContainText("デフォルト（サーバーに従う）");
+  await pick("桜羽エマ");
+  await expect.poll(() => sent().at(-1)).toEqual({ persona: "default" });
+  await pick("デフォルト（サーバーに従う）");
+  await expect.poll(() => sent().at(-1)).toEqual({ persona: null });
 });

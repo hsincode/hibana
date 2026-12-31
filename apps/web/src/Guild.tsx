@@ -65,7 +65,7 @@ export function GuildPage() {
   const [err, setErr] = useState<string | null>(null);
   const [guild, setGuild] = useState<GuildSummary | null>(null);
   const [guilds, setGuilds] = useState<GuildSummary[]>([]);
-  // コンテキストの書きかけ。他のページを見て戻っても残す。
+  // ペルソナの書きかけ。他のページを見て戻っても残す。
   const [draft, setDraft] = useState<string | null>(null);
   const { toasts, push } = useToasts();
   const { patch, save, marks } = useOptimisticPatch<GuildSettings>({
@@ -265,8 +265,7 @@ export function GuildPage() {
             {page.path === "context" && (
               <ContextSection
                 scope="guild"
-                value={settings.context?.text ?? ""}
-                personaOverride={settings.context?.persona_override ?? false}
+                value={settings.context ?? null}
                 draft={draft}
                 onDraft={setDraft}
                 patch={patch}

@@ -296,8 +296,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     promptFile: resolve(env.PROMPT_FILE || "prompt.md"),
     // Hibana's standard persona (decision record: #179) ships beside this
     // package and is found from here, not from the working directory, so a
-    // bot started anywhere carries it. PERSONA_FILE replaces it; persona
-    // override on a server or a person's context leaves it out.
+    // bot started anywhere carries it. PERSONA_FILE replaces it. The
+    // other presets are in personas/ (persona.ts).
     personaFile: env.PERSONA_FILE
       ? resolve(env.PERSONA_FILE)
       : join(import.meta.dir, "..", "persona.md"),

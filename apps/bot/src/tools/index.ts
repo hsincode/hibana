@@ -10,8 +10,10 @@ import {
   subagentMode,
   triggerNamesEqual,
   triggerWordSchema,
+  type Persona,
 } from "@hibana/shared/settings";
 import { roleAllowsTool, workflowAgentAllowsTool } from "../agent-roles";
+import { personaText } from "../persona";
 import {
   MANAGE_SERVER_REQUIRED,
   canManageServerSettings,
@@ -1154,18 +1156,33 @@ export class ToolRegistry {
         ...this.runtime.resolve(ctx.guildId, ctx.userId),
         available_presets: this.runtime.available(),
       };
-    if (name === "get_user_context")
-      return this.runtime.resolve(ctx.guildId, ctx.userId).context;
+    if (name === "get_user_context") {
+      const { context } = this.runtime.resolve(ctx.guildId, ctx.userId);
+      const { persona, custom } = await personaText(this.runtime, context);
+      return {
+        persona: context?.persona ?? "default",
+        text: persona || custom,
+      };
+    }
     if (name === "set_user_context") {
       // In a server this is the server's context, which every speaker shares.
       if (ctx.guildId) await this.requireServerManager(ctx.guildId, ctx.userId);
-      const current = this.runtime.resolve(ctx.guildId, ctx.userId).context;
+      // A rule added to a preset keeps the preset's text in front of it. In a
+      // server that is the server's persona, not the speaker's own.
+      const { persona, custom } = await personaText(
+        this.runtime,
+        ctx.guildId
+          ? this.runtime.guild(ctx.guildId).context
+          : this.runtime.resolve(undefined, ctx.userId).context,
+      );
+      const append = a.mode === "append" && a.text !== undefined;
       await this.runtime.setContext(ctx.guildId, ctx.userId, {
-        text:
-          a.mode === "append"
-            ? [current?.text, String(a.text ?? "")].filter(Boolean).join("\n\n")
-            : (a.text as string | undefined),
-        persona_override: a.persona_override as boolean | undefined,
+        text: append
+          ? [(persona || custom).trim(), String(a.text)]
+              .filter(Boolean)
+              .join("\n\n")
+          : (a.text as string | undefined),
+        persona: append ? "custom" : (a.persona as Persona | undefined),
         clear: a.clear as boolean | undefined,
       });
       return { ok: true };

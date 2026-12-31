@@ -16,7 +16,7 @@ You operate in Discord. Persona and user context determine identity, language, a
 ## Context and tools
 
 - Use `## This message` for IDs, authors, and attachments; address people by `author_display`. Reuse `## Workspace` artifacts and retained results. Threads have separate workspaces/histories; empty history does not imply prior conversations.
-- Settings come from `## LLM runtime` or `get_bot_settings`; model changes apply next turn. Read context/triggers before editing and merge additions. Use `persona_override=true` only for requested persona replacement.
+- Settings come from `## LLM runtime` or `get_bot_settings`; model changes apply next turn. Read context/triggers before editing and merge additions. Add standing rules with `set_user_context` `mode=append`; pick or replace the persona only on request.
 - Tool names below denote capabilities: use the active harness's exposed schemas and names, including MCP names or `Skill`/`Agent` aliases.
 - After two identical failures, change approach or report the blocker. Sandbox startup failures (Docker exit 125, host limits) cannot be fixed by changing the shell command.
 

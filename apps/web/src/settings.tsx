@@ -2,10 +2,17 @@ import type {
   SubagentModel,
   SubagentEffort,
   ServiceTier,
+  PersonaContext,
 } from "@hibana/shared/settings";
-import { modelEffort, type MultiAgentRoles } from "@hibana/shared/settings";
+import {
+  modelEffort,
+  normalizeContext,
+  PERSONA_PRESETS,
+  type MultiAgentRoles,
+} from "@hibana/shared/settings";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { Preset } from "./api";
+import { Select } from "./controls";
 import {
   Row,
   type Mark,
@@ -14,7 +21,7 @@ import {
   type SaveState,
 } from "./save";
 import { useTrackBotSync } from "./sync";
-import { BoolSeg, Icon, Section, SubjectContext } from "./ui";
+import { Section, SubjectContext } from "./ui";
 
 /* ============================================================
    サーバー設定とマイ設定で共用するもの
@@ -38,7 +45,7 @@ export type OverlaySettings = {
   subagent_effort?: SubagentEffort | null;
   jev_enabled?: boolean | null;
   jev_task_enabled?: boolean | null;
-  context?: { text: string; persona_override: boolean } | null;
+  context?: PersonaContext | null;
 };
 
 /** PATCH の本文と、変えた設定行のキー（保存の印を出す行）。 */
@@ -82,33 +89,15 @@ function applyLocalPatch<T extends OverlaySettings>(
 
   if (body.effort !== undefined) next.effort = body.effort;
 
-  if (body.context_clear) {
-    next.context = { text: "", persona_override: false };
-  } else if (
-    body.context_text !== undefined ||
-    body.persona_override !== undefined
-  ) {
-    const prev = current.context ?? { text: "", persona_override: false };
-    next.context = {
-      text:
-        body.context_text === undefined
-          ? prev.text
-          : ((body.context_text as string | null) ?? ""),
-      persona_override:
-        body.persona_override === undefined
-          ? prev.persona_override
-          : Boolean(body.persona_override),
-    };
-  }
+  if (body.persona === null) next.context = null;
+  else if (body.persona !== undefined)
+    next.context = normalizeContext({
+      persona: body.persona,
+      text: body.context_text ?? current.context?.text,
+    });
 
   // selection/context の組み立てと effort の同期は上で処理済み。
-  const mapped = new Set([
-    "preset",
-    "effort",
-    "context_text",
-    "persona_override",
-    "context_clear",
-  ]);
+  const mapped = new Set(["preset", "effort", "context_text", "persona"]);
   for (const [k, v] of Object.entries(body)) {
     if (!mapped.has(k)) next[k] = v;
   }
@@ -296,21 +285,25 @@ export function useOptimisticPatch<T extends OverlaySettings>(opts: {
 }
 
 /* ============================================================
-   コンテキスト
+   ペルソナ
    ============================================================ */
-/** context はうっかり消えると痛いので、明示的な保存ボタンにする（他は即時保存）。 */
+/** マイ設定の「デフォルト」。保存値は null で、サーバーのペルソナに従う。 */
+const INHERIT = "inherit";
+
+/**
+ * プリセットは選んだ時点で保存する。カスタムの文章はうっかり消えると痛いので、
+ * 「カスタム」を選ぶと入力欄が開き、「保存」を押すまで今のペルソナのまま。
+ */
 export function ContextSection({
   scope,
   value,
-  personaOverride,
   draft,
   onDraft,
   patch,
 }: {
   scope: "guild" | "me";
-  value: string;
-  personaOverride: boolean;
-  /** 書きかけの文章。ページを行き来しても残せるよう、持ち主は呼び出し側。 */
+  value: PersonaContext | null;
+  /** 書きかけの文章。ページを行き来しても残せるよう、持ち主は呼び出し側。null は未編集。 */
   draft: string | null;
   onDraft: (text: string | null) => void;
   patch: PatchFn;
@@ -318,105 +311,113 @@ export function ContextSection({
   const inherit = scope === "me";
   const px = inherit ? "me" : "g";
   const subject = useContext(SubjectContext);
-  const text = draft ?? value;
-  const dirty = text !== value;
+  const saved = value?.persona ?? (inherit ? INHERIT : "default");
+  const savedText = value?.text ?? "";
+  // 書きかけがあるうちは、保存前でも「カスタム」を選んだ状態にする。
+  const selected = draft !== null ? "custom" : saved;
+  const text = draft ?? savedText;
+  const dirty = saved !== "custom" || text !== savedText;
   // 保存や巻き戻しで保存値が書きかけと同じになったら、書きかけを手放す。
   useEffect(() => {
-    if (draft !== null && draft === value) onDraft(null);
-  }, [draft, value, onDraft]);
+    if (draft !== null && saved === "custom" && draft === savedText)
+      onDraft(null);
+  }, [draft, saved, savedText, onDraft]);
+
+  const pick = (next: string) => {
+    if (next === "custom") {
+      if (saved !== "custom") onDraft(savedText);
+      return;
+    }
+    onDraft(null);
+    patch({ persona: next === INHERIT ? null : next }, `${px}-context`);
+  };
 
   return (
     <Section
       id="context"
-      title={inherit ? "ユーザーコンテキスト" : "サーバーコンテキスト"}
+      title="ペルソナ"
       desc={
         inherit
-          ? `空のままならサーバーのコンテキストに従います。文章を保存したときだけ、${subject}への応答に追加します。`
-          : "このサーバーでの応答に常に添える前提テキスト。"
+          ? `${subject}への応答での人格と口調。デフォルトではサーバーのペルソナに従います。`
+          : "このサーバーでの応答の人格と口調。"
       }
     >
       <div className="rows">
         <Row
           k={`${px}-context`}
-          name="テキスト"
-          htmlFor="ctx-text"
-          block
+          name="プリセット"
+          htmlFor="ctx-persona"
+          hint="「カスタム」を選ぶと、文章を自分で書けます。"
           overridden={inherit && !!value}
-          after={
-            <div className="sec-foot">
-              <span>
-                <span className="mono">{text.length.toLocaleString()}</span>{" "}
-                文字
-                {dirty && (
-                  <>
-                    {" · "}
-                    <strong>未保存の変更あり</strong>
-                  </>
-                )}
-              </span>
-              <span className="cell-actions">
-                <button
-                  type="button"
-                  className="btn btn-danger btn-sm"
-                  onClick={() => {
-                    onDraft(null);
-                    patch({ context_clear: true }, `${px}-context`);
-                  }}
-                >
-                  <Icon.trash size={14} />
-                  クリア
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  disabled={!dirty}
-                  onClick={() =>
-                    patch({ context_text: text || null }, `${px}-context`)
-                  }
-                >
-                  保存
-                </button>
-              </span>
-            </div>
-          }
         >
-          <textarea
-            className="textarea"
-            id="ctx-text"
-            value={text}
-            onChange={(e) => onDraft(e.target.value)}
-            placeholder={
-              inherit
-                ? "例: タメ口で話して。敬語は禁止。"
-                : "例: このサーバーは…"
+          <Select id="ctx-persona" value={selected} onValueChange={pick}>
+            {inherit && (
+              <option value={INHERIT}>デフォルト（サーバーに従う）</option>
+            )}
+            {PERSONA_PRESETS.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.id === "default" && !inherit
+                  ? `デフォルト（${p.label}）`
+                  : p.label}
+              </option>
+            ))}
+            <option value="custom">カスタム</option>
+          </Select>
+        </Row>
+        {selected === "custom" && (
+          <Row
+            k={`${px}-context-text`}
+            name="カスタムの文章"
+            htmlFor="ctx-text"
+            block
+            after={
+              <div className="sec-foot">
+                <span>
+                  <span className="mono">{text.length.toLocaleString()}</span>{" "}
+                  文字
+                  {dirty && (
+                    <>
+                      {" · "}
+                      <strong>未保存の変更あり</strong>
+                    </>
+                  )}
+                </span>
+                <span className="cell-actions">
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={!dirty || !text.trim()}
+                    onClick={() =>
+                      patch(
+                        { persona: "custom", context_text: text },
+                        `${px}-context-text`,
+                      )
+                    }
+                  >
+                    保存
+                  </button>
+                </span>
+              </div>
             }
-          />
-        </Row>
-        <Row
-          k={`${px}-persona`}
-          name="persona override"
-          mono
-          inline
-          hint="ON にすると既定ペルソナをこのテキストで置き換えます。"
-        >
-          {(nameId) => (
-            <BoolSeg
-              labelledBy={nameId}
-              value={personaOverride}
-              onChange={(v) => patch({ persona_override: v }, `${px}-persona`)}
+          >
+            <textarea
+              className="textarea"
+              id="ctx-text"
+              value={text}
+              onChange={(e) => onDraft(e.target.value)}
+              placeholder="例: あなたは〇〇です。一人称は「私」、口調は…"
             />
-          )}
-        </Row>
+          </Row>
+        )}
       </div>
     </Section>
   );
 }
 
-/** マイ設定の要約に出す、コンテキストの状態。 */
+/** マイ設定の要約に出す、ペルソナの状態。 */
 export function personalContextLabel(
-  ctx: { text: string; persona_override: boolean } | null | undefined,
+  ctx: PersonaContext | null | undefined,
 ): string {
-  if (!ctx || (!ctx.text.trim() && !ctx.persona_override)) return "デフォルト";
-  if (!ctx.text.trim()) return "人格上書きのみ";
-  return `${ctx.text.length.toLocaleString()} 文字`;
+  if (!ctx) return "デフォルト";
+  return PERSONA_PRESETS.find((p) => p.id === ctx.persona)?.label ?? "カスタム";
 }

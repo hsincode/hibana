@@ -7,6 +7,7 @@ import {
   emptyUserOverride,
   guildPatchSchema,
   userOverridePatchSchema,
+  type PersonaContext,
 } from "./settings";
 import { installPersonalDefaults, MemoryStore } from "./store";
 
@@ -1155,7 +1156,11 @@ describe("guild settings", () => {
     const mine = await store.getUserOverride("free-1");
     expect(mine.selection?.model).toBe("gpt-6.1-sol");
 
-    expect(mine.context).toEqual({ text: "個人用", persona_override: true });
+    expect(mine.context).toEqual({
+      persona: "custom",
+      text: "個人用",
+      persona_override: true,
+    });
     const snap = (await (
       await app.handle(
         req("/internal/snapshot", {
@@ -1494,15 +1499,17 @@ describe("user overrides", () => {
     );
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
-      settings: { context: { text: string; persona_override: boolean } | null };
+      settings: { context: PersonaContext | null };
     };
     expect(body.settings.context).toEqual({
+      persona: "custom",
       text: "個人用",
       persona_override: true,
     });
     expect(
       (await store.getUserOverride("1267156634686459907")).context,
     ).toEqual({
+      persona: "custom",
       text: "個人用",
       persona_override: true,
     });
@@ -1531,9 +1538,10 @@ describe("user overrides", () => {
     );
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
-      settings: { context: { text: string; persona_override: boolean } | null };
+      settings: { context: PersonaContext | null };
     };
     expect(body.settings.context).toEqual({
+      persona: "custom",
       text: "口調はタメ",
       persona_override: true,
     });

@@ -21,6 +21,69 @@ import {
 
 const USER_CONTEXT_MAX = 4000;
 
+/** Personas that ship with the bot. "default" is the bot's standard persona
+ *  (`apps/bot/persona.md`, or the deployment's PERSONA_FILE); the text of the
+ *  others is `apps/bot/personas/<id>.md`. */
+export const PERSONA_PRESETS = [
+  { id: "default", label: "桜羽エマ" },
+  { id: "sherry", label: "橘シェリー" },
+  { id: "hiro", label: "二階堂ヒロ" },
+  { id: "anan", label: "夏目アンアン" },
+  { id: "hibana", label: "火花" },
+] as const;
+export type PersonaPreset = (typeof PERSONA_PRESETS)[number]["id"];
+/** A preset, or "custom": the stored text is the persona. */
+export type Persona = PersonaPreset | "custom";
+export const PERSONAS = [
+  "default",
+  "sherry",
+  "hiro",
+  "anan",
+  "hibana",
+  "custom",
+] as const satisfies readonly Persona[];
+const personaSchema = z.enum(PERSONAS);
+
+export type PersonaContext = {
+  persona: Persona;
+  /** The custom persona. Kept while a preset is picked, and not sent then. */
+  text: string;
+  /** Always `persona === "custom"`. Only a bot or dashboard from before
+   *  `persona` reads it: they are deployed, and roll back, on their own. */
+  persona_override: boolean;
+};
+
+function personaContext(persona: Persona, text: string): PersonaContext {
+  // Without a text there is nothing to be custom with.
+  const id = persona === "custom" && !text.trim() ? "default" : persona;
+  return { persona: id, text, persona_override: id === "custom" };
+}
+
+/** A stored context. One from before `persona` holds a text and a flag; its
+ *  text becomes the custom persona whatever the flag was. */
+export function normalizeContext(value: unknown): PersonaContext {
+  const raw = (value ?? {}) as { persona?: unknown; text?: unknown };
+  return personaContext(
+    personaSchema.safeParse(raw.persona).data ?? "custom",
+    typeof raw.text === "string" ? raw.text : "",
+  );
+}
+
+/** A patch that carries a text and no persona picks "custom", or the default
+ *  when the text is empty. `undefined`: the patch does not touch the context. */
+function patchContext(
+  current: PersonaContext | null,
+  patch: { persona?: Persona | null; context_text?: string | null },
+): PersonaContext | undefined {
+  if (patch.persona == null && patch.context_text === undefined) return;
+  return personaContext(
+    patch.persona ?? "custom",
+    patch.context_text === undefined
+      ? (current?.text ?? "")
+      : (patch.context_text ?? ""),
+  );
+}
+
 // "ultrafast" is OpenAI's premium low-latency tier (about 6x the standard
 // price, limited models and accounts). Unentitled requests may come back as
 // HTTP 200 with a lower `service_tier` rather than an error.
@@ -306,6 +369,8 @@ export const guildPatchSchema = z
     // Channels where every message a person writes is answered. The whole list.
     trigger_channels: z.array(channelIdSchema).max(TRIGGER_CHANNELS_MAX),
     context_text: z.string().max(USER_CONTEXT_MAX).nullable(),
+    persona: personaSchema,
+    // Accepted from clients before `persona`, and ignored.
     persona_override: z.boolean(),
     context_clear: z.boolean(),
   })
@@ -349,7 +414,7 @@ export type GuildRow = {
   disabled_triggers: string[];
   /** Channels where every message is answered, their threads included. */
   trigger_channels: string[];
-  context: { text: string; persona_override: boolean } | null;
+  context: PersonaContext | null;
 };
 
 export const emptyGuild = (): GuildRow => ({
@@ -373,7 +438,7 @@ export const emptyGuild = (): GuildRow => ({
   extra_triggers: [],
   disabled_triggers: [],
   trigger_channels: [],
-  context: { text: "", persona_override: false },
+  context: normalizeContext(null),
 });
 
 /** The recommended effort: medium on every model, or what medium runs as on a
@@ -767,24 +832,8 @@ export function applyPatch(
   }
   if (patch.trigger_channels !== undefined)
     next.trigger_channels = patch.trigger_channels;
-  if (patch.context_clear) {
-    next.context = { text: "", persona_override: false };
-  } else if (
-    patch.context_text !== undefined ||
-    patch.persona_override !== undefined
-  ) {
-    const prev = next.context ?? { text: "", persona_override: false };
-    next.context = {
-      text:
-        patch.context_text === undefined
-          ? prev.text
-          : (patch.context_text ?? ""),
-      persona_override:
-        patch.persona_override === undefined
-          ? prev.persona_override
-          : patch.persona_override,
-    };
-  }
+  if (patch.context_clear) next.context = normalizeContext(null);
+  else next.context = patchContext(next.context, patch) ?? next.context;
   if (patch.preset === "reset") {
     next.selection = defaults.selection;
     next.effort = defaults.effort;
@@ -837,7 +886,7 @@ export type UserOverrideRow = {
   subagent_effort: SubagentEffort | null;
   jev_enabled: boolean | null;
   jev_task_enabled: boolean | null;
-  context: { text: string; persona_override: boolean } | null;
+  context: PersonaContext | null;
 };
 
 /** Same PATCH shape as the guild subset, so the dashboard can reuse pickers. */
@@ -858,8 +907,9 @@ export const userOverridePatchSchema = z
     subagent_model: subagentModelSchema.nullable(),
     subagent_effort: subagentEffortSchema.nullable(),
     context_text: z.string().max(USER_CONTEXT_MAX).nullable(),
-    // null clears a stored persona flag. Combined with an empty text it
-    // returns the whole context to デフォルト rather than blocking the server.
+    // null returns to デフォルト: the server's persona applies.
+    persona: personaSchema.nullable(),
+    // Accepted from clients before `persona`, and ignored.
     persona_override: z.boolean().nullable(),
     context_clear: z.boolean(),
   })
@@ -867,12 +917,6 @@ export const userOverridePatchSchema = z
   .strict();
 
 export type UserOverridePatch = z.infer<typeof userOverridePatchSchema>;
-
-function emptyContext(
-  ctx: { text: string; persona_override: boolean } | null,
-): boolean {
-  return !ctx || (!ctx.text.trim() && !ctx.persona_override);
-}
 
 /** The デフォルト personal row: every field inherits until the user changes it. */
 export const emptyUserOverride = (): UserOverrideRow => ({
@@ -903,7 +947,7 @@ export function isEmptyUserOverride(row: UserOverrideRow): boolean {
     row.subagent_effort == null &&
     row.jev_enabled == null &&
     row.jev_task_enabled == null &&
-    emptyContext(row.context)
+    row.context == null
   );
 }
 
@@ -928,25 +972,14 @@ export function applyUserOverridePatch(
       patch.subagent_effort === null
         ? null
         : normalizeSubagentEffort(patch.subagent_effort);
-  if (patch.context_clear) {
-    next.context = null;
-  } else if (
-    patch.context_text !== undefined ||
-    patch.persona_override !== undefined
-  ) {
-    const prev = next.context ?? { text: "", persona_override: false };
-    const ctx = {
-      text:
-        patch.context_text === undefined
-          ? prev.text
-          : (patch.context_text ?? ""),
-      persona_override:
-        patch.persona_override === undefined
-          ? prev.persona_override
-          : Boolean(patch.persona_override),
-    };
-    // An empty personal context is デフォルト again, so the server text applies.
-    next.context = emptyContext(ctx) ? null : ctx;
+  if (patch.context_clear || patch.persona === null) next.context = null;
+  else if (patch.context_text !== undefined || patch.persona !== undefined) {
+    const context = patchContext(next.context, patch)!;
+    // An emptied text is デフォルト again, so the server's persona applies.
+    next.context =
+      context.persona === "default" && patch.persona !== "default"
+        ? null
+        : context;
   }
   if (patch.preset === "reset") {
     next.selection = null;
@@ -1018,6 +1051,7 @@ export function normalizeGuild(
       ...DEFAULT_TEXT_MODEL,
     };
   row.trigger_channels = normalizeTriggerChannels(row.trigger_channels);
+  row.context = normalizeContext(row.context);
   return normalizeMode(row);
 }
 
@@ -1132,12 +1166,10 @@ export function normalizeUserOverride(
   // An explicit Multi choice still implies Ultra, even if that switch was left null.
   if (multi === true) ultra = true;
   if (selection && effort != null) selection = { ...selection, effort };
+  const stored = src.context as Partial<PersonaContext> | null | undefined;
   const context =
-    src.context && !emptyContext(src.context)
-      ? {
-          text: typeof src.context.text === "string" ? src.context.text : "",
-          persona_override: Boolean(src.context.persona_override),
-        }
+    stored && (stored.persona || stored.text?.trim())
+      ? normalizeContext(stored)
       : null;
   return {
     selection,

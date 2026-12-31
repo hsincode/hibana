@@ -5,6 +5,7 @@ import type {
   BetaManagedAgentsImageBlock,
   BetaManagedAgentsTextBlock,
 } from "@anthropic-ai/sdk/resources/beta/sessions/events";
+import { personaText } from "../persona";
 import type { Runtime } from "../runtime";
 import { mcpCatalog } from "../tools/mcp";
 import type { Context } from "../types";
@@ -63,10 +64,7 @@ export async function workspaceContextBlock(
   ctx: Context,
 ): Promise<string> {
   const settings = runtime.resolve(ctx.guildId, ctx.userId);
-  const persona = settings.context?.persona_override
-    ? ""
-    : (await read(runtime.config.personaFile)).trim() ||
-      "You are Hibana (火花), a helpful Discord assistant. Respond naturally in Japanese unless asked otherwise.";
+  const { persona, custom } = await personaText(runtime, settings.context);
   const place = !ctx.guildId
     ? "This conversation takes place in direct messages."
     : `This conversation takes place in a ${ctx.thread ? "thread" : "channel"} of a Discord server. Its container is not shared with the server's other channels.`;
@@ -75,7 +73,7 @@ export async function workspaceContextBlock(
   return [
     "<hibana_context>",
     section("persona", persona),
-    section("instructions", settings.context?.text ?? ""),
+    section("instructions", custom),
     section("place", place),
     section("mcp_servers", mcpCatalog(runtime, ctx.guildId)),
     "</hibana_context>",

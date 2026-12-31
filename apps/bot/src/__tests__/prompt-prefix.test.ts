@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pino from "pino";
-import { emptyUserOverride } from "@hibana/shared/settings";
+import { emptyUserOverride, normalizeContext } from "@hibana/shared/settings";
 import { Hibana } from "../bot";
 import { loadConfig } from "../config";
 import { ConversationStore, SCHEMA } from "../conversation-store";
@@ -99,7 +99,7 @@ function turnBot(dir?: string, env: Record<string, string> = {}) {
 function personalContext(bot: Hibana, text = BOB_CONTEXT) {
   bot.runtime.snapshot.user_overrides[BOB] = {
     ...emptyUserOverride(),
-    context: { text, persona_override: true },
+    context: normalizeContext({ text }),
   };
 }
 const text = (messages: Message[]) =>
@@ -152,7 +152,7 @@ test("nothing is added while the settings stay the same, and a change back is ad
   expect(toBob.content).toContain(BOB_CONTEXT);
   // Back to the persona the conversation opened with, and no personal context.
   expect(toAlice.promptUpdate!.context).toBe("");
-  expect(toAlice.promptUpdate!.persona).toContain("Hibana");
+  expect(toAlice.promptUpdate!.persona).toContain("# ROLE: 桜羽エマ");
   expect(toAlice.content).toContain(toAlice.promptUpdate!.persona!);
   expect(toAlice.content).not.toContain(BOB_CONTEXT);
 });

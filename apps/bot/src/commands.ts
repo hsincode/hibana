@@ -7,8 +7,10 @@ import {
 } from "@hibana/shared/catalog";
 import {
   DEFAULT_TEXT_MODEL,
+  PERSONA_PRESETS,
   TEXT_MODEL_EFFORTS,
   isTextModelPreset,
+  type Persona,
   type ThreadCompactionMode,
 } from "@hibana/shared/settings";
 import type { Runtime } from "./runtime";
@@ -105,13 +107,12 @@ export function commands(runtime: Runtime) {
       ],
     ),
     ...["server-context", "user-context"].map((name) =>
-      command(name, "人格や継続的な指示を設定", [
-        string("text", "継続的な指示"),
+      command(name, "ペルソナを設定", [
         {
-          type: 5,
-          name: "persona_override",
-          description: "既定の人格を置き換える",
+          ...string("persona", "ペルソナ（カスタムは text に書く）"),
+          choices: PERSONA_PRESETS.map((p) => ({ name: p.label, value: p.id })),
         },
+        string("text", "カスタムのペルソナ"),
         { type: 5, name: "clear", description: "設定を消去" },
       ]),
     ),
@@ -373,18 +374,14 @@ export async function handleCommand(
       case "server-context":
       case "user-context":
         if (i.commandName === "server-context") guild();
-        if (
-          s("text") === null &&
-          b("clear") === null &&
-          b("persona_override") === null
-        )
+        if (s("text") === null && b("clear") === null && s("persona") === null)
           result = runtime.resolve(ctx.guildId, ctx.userId).context;
         else {
           // In a server both commands write the server's context.
           if (ctx.guildId) manager();
           await runtime.setContext(ctx.guildId, ctx.userId, {
             text: s("text") ?? undefined,
-            persona_override: b("persona_override") ?? undefined,
+            persona: (s("persona") as Persona | null) ?? undefined,
             clear: b("clear") ?? undefined,
           });
           result = { ok: true };

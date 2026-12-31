@@ -17,6 +17,7 @@ import {
   initialAppSettings,
   normalizeAppSettings,
   effectiveSubagentMode,
+  normalizeContext,
   normalizeGuild,
   normalizeUserOverride,
   patchPresetIds,
@@ -28,6 +29,7 @@ import {
   userOverridePatchSchema,
   type AppSettings,
   type GuildRow,
+  type Persona,
   type GuildPatch,
   type UserOverrideRow,
 } from "@hibana/shared/settings";
@@ -445,11 +447,10 @@ export class Runtime {
       multi_agent: storedMulti,
     };
     const multiAgent = !workspace && storedMulti;
+    const dm = this.snapshot.user_contexts[userId || ""];
     const context =
       user.context ??
-      (guildId
-        ? guild.context
-        : (this.snapshot.user_contexts[userId || ""] ?? null));
+      (guildId ? guild.context : dm ? normalizeContext(dm) : null);
     // The stored switches are kept; they apply again under another provider.
     const subagentEnabled =
       !workspace &&
@@ -562,21 +563,21 @@ export class Runtime {
   async setContext(
     guildId: string | undefined,
     userId: string,
-    raw: { text?: string; persona_override?: boolean; clear?: boolean },
+    raw: { text?: string; persona?: Persona; clear?: boolean },
   ) {
     if (guildId)
       return this.patch(
         guildId,
         {
           context_text: raw.text,
-          persona_override: raw.persona_override,
+          persona: raw.persona,
           context_clear: raw.clear,
         },
         userId,
       );
     const patch = userOverridePatchSchema.parse({
       context_text: raw.text,
-      persona_override: raw.persona_override,
+      persona: raw.persona,
       context_clear: raw.clear,
     });
     return this.serial.run(async () => {

@@ -33,6 +33,7 @@ import { Recorder } from "./recording";
 import { AudioQuota } from "./recording-audio";
 import { DiscordRecordingPort } from "./recording-discord";
 import { Automations } from "./automations";
+import { DiscordProfileTarget, PersonaProfiles } from "./persona-profile";
 import {
   DiscordAutomationTarget,
   listenForAutomations,
@@ -146,6 +147,7 @@ export class Hibana {
   readonly assets: ScheduleAssets;
   /** Automations (自動アクション, #234). */
   readonly automations: Automations;
+  private readonly profiles: PersonaProfiles;
   private active = new Map<string, Active>();
   /** Steering prompts that carried the "ultracode" keyword. */
   private keywordPrompts = new WeakSet<Message>();
@@ -278,6 +280,12 @@ export class Hibana {
       target: new DiscordAutomationTarget(this.client),
       report: (e) => this.report(e),
       log: (message, fields) => this.log.info(fields, message),
+    });
+    this.profiles = new PersonaProfiles({
+      statePath: join(config.dataDir, "persona_profiles.json"),
+      persona: (id) => this.runtime.guild(id).context?.persona ?? "default",
+      target: new DiscordProfileTarget(this.client),
+      report: (e) => this.report(e),
     });
     // A server has one voice connection: a recording keeps `/join` out.
     this.voice.busy = (id) =>
@@ -418,6 +426,7 @@ export class Hibana {
     for (const id of this.client.guilds.cache.keys())
       await this.runtime.initializeGuild(id);
     this.scheduler.start();
+    await this.profiles.start().catch((e) => this.report(e));
     const applicationId = this.client.application!.id;
     await this.client.rest.put(
       this.config.commandGuildId
@@ -1304,6 +1313,7 @@ export class Hibana {
     this.sync.stop();
     await this.scheduler.close();
     await this.automations.close();
+    await this.profiles.close();
     this.voice.close();
     // Leaves at once; what was recorded stays on disk for the next start.
     await this.recorder.close();

@@ -1172,3 +1172,19 @@
   height: 16px;
   accent-color: var(--accent);
 }
+
+/* ペルソナ: 選んだ人物のアイコンと、プリセットのメニュー */
+.persona-pick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+.persona-pick > img {
+  flex: none;
+  border-radius: 50%;
+}
+.persona-pick > .select-trigger {
+  flex: 1;
+  min-width: 0;
+}

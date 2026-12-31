@@ -12,6 +12,10 @@ import {
 } from "@hibana/shared/settings";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { Preset } from "./api";
+import emaIcon from "@hibana/shared/personas/default.png";
+import sherryIcon from "@hibana/shared/personas/sherry.png";
+import hiroIcon from "@hibana/shared/personas/hiro.png";
+import ananIcon from "@hibana/shared/personas/anan.png";
 import { Select } from "./controls";
 import {
   Row,
@@ -287,6 +291,14 @@ export function useOptimisticPatch<T extends OverlaySettings>(opts: {
 /* ============================================================
    ペルソナ
    ============================================================ */
+/** bot が Discord で使うのと同じ画像。火花とカスタムには無い。 */
+const PERSONA_ICONS: Partial<Record<string, string>> = {
+  default: emaIcon,
+  sherry: sherryIcon,
+  hiro: hiroIcon,
+  anan: ananIcon,
+};
+
 /** マイ設定の「デフォルト」。保存値は null で、サーバーのペルソナに従う。 */
 const INHERIT = "inherit";
 
@@ -347,22 +359,36 @@ export function ContextSection({
           k={`${px}-context`}
           name="プリセット"
           htmlFor="ctx-persona"
-          hint="「カスタム」を選ぶと、文章を自分で書けます。"
+          hint={
+            inherit
+              ? "「カスタム」を選ぶと、文章を自分で書けます。"
+              : "このサーバーでの bot の名前とアイコンも、選んだ人物に替わります（火花は名前だけ）。「カスタム」では文章を自分で書け、名前とアイコンは変わりません。"
+          }
           overridden={inherit && !!value}
         >
-          <Select id="ctx-persona" value={selected} onValueChange={pick}>
-            {inherit && (
-              <option value={INHERIT}>デフォルト（サーバーに従う）</option>
+          <div className="persona-pick">
+            {PERSONA_ICONS[selected] && (
+              <img
+                src={PERSONA_ICONS[selected]}
+                alt=""
+                width={40}
+                height={40}
+              />
             )}
-            {PERSONA_PRESETS.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.id === "default" && !inherit
-                  ? `デフォルト（${p.label}）`
-                  : p.label}
-              </option>
-            ))}
-            <option value="custom">カスタム</option>
-          </Select>
+            <Select id="ctx-persona" value={selected} onValueChange={pick}>
+              {inherit && (
+                <option value={INHERIT}>デフォルト（サーバーに従う）</option>
+              )}
+              {PERSONA_PRESETS.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.id === "default" && !inherit
+                    ? `デフォルト（${p.label}）`
+                    : p.label}
+                </option>
+              ))}
+              <option value="custom">カスタム</option>
+            </Select>
+          </div>
         </Row>
         {selected === "custom" && (
           <Row

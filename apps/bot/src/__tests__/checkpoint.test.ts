@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs/promises";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -14,6 +15,7 @@ import { loadConfig } from "../config";
 import { toAnthropic, toChatMessages, toResponses } from "../llm";
 import type { Context, Message, Json } from "../types";
 
+const realRename = fs.rename;
 const ctx: Context = {
   channelId: "10000",
   userId: "20000",
@@ -415,4 +417,90 @@ test("a mid-batch checkpoint contains the first result before the second side ef
   } finally {
     await f.cleanup();
   }
+});
+
+// Production 2026-12-28 (#238): only a turn that succeeded removed its own
+// checkpoint, so 50 expired ones (18 MB) were read at every start and written
+// back at every save.
+describe("expired checkpoints", () => {
+  const HOUR = 3600000;
+  const saved = (channelId: string, age: number) => ({
+    ...checkpointSnapshot(
+      { ...ctx, channelId },
+      [{ role: "user", content: `task ${channelId}` }],
+      0,
+      "key",
+    ),
+    at: Date.now() - age,
+  });
+  const stored = async (dir: string) =>
+    Object.keys(await Bun.file(join(dir, "retry_checkpoints.json")).json());
+
+  test("starting drops them from memory and from the file, and keeps the ones /retry can use", async () => {
+    const f = await fixture();
+    Object.assign(f.bot, { config: { ...f.bot.config, token: "test" } });
+    f.bot.client.login = async () => "test";
+    await Bun.write(
+      join(f.dir, "retry_checkpoints.json"),
+      JSON.stringify({
+        "1/20000": saved("1", 3 * HOUR),
+        "2/20000": saved("2", HOUR),
+        "3/20000": saved("3", 90 * 24 * HOUR),
+      }),
+    );
+    try {
+      await f.bot.start();
+      expect(await stored(f.dir)).toEqual(["2/20000"]);
+      await expect(f.bot.retry({ ...ctx, channelId: "1" })).rejects.toThrow(
+        "再開できる作業はありません。",
+      );
+    } finally {
+      await f.cleanup();
+    }
+  });
+
+  test("a start whose clean-up cannot be written still starts", async () => {
+    const f = await fixture();
+    Object.assign(f.bot, { config: { ...f.bot.config, token: "test" } });
+    let logins = 0;
+    f.bot.client.login = async () => {
+      logins++;
+      return "test";
+    };
+    const path = join(f.dir, "retry_checkpoints.json");
+    await Bun.write(path, JSON.stringify({ "1/20000": saved("1", 3 * HOUR) }));
+    // Everything else start() writes goes through while this one file cannot
+    // be replaced.
+    const rename = spyOn(fs, "rename").mockImplementation(async (from, to) => {
+      if (to === path) throw new Error("ENOSPC");
+      await realRename(from, to);
+    });
+    try {
+      await f.bot.start();
+      expect(logins).toBe(1);
+      expect(await stored(f.dir)).toEqual(["1/20000"]);
+    } finally {
+      rename.mockRestore();
+      await f.cleanup();
+    }
+  });
+
+  test("saving another conversation's checkpoint drops the ones that expired since the start", async () => {
+    const f = await fixture();
+    Object.assign(f.bot, {
+      checkpoints: {
+        "1/20000": saved("1", 3 * HOUR),
+        "2/20000": saved("2", HOUR),
+      },
+    });
+    f.bot.llm.complete = async () => {
+      throw new Error("HTTP 524");
+    };
+    try {
+      expect(await f.bot.respond("do the task", ctx)).toBe("");
+      expect(await stored(f.dir)).toEqual(["2/20000", "10000/20000"]);
+    } finally {
+      await f.cleanup();
+    }
+  });
 });

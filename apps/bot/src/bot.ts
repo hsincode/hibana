@@ -15,11 +15,13 @@ import { Runtime } from "./runtime";
 import { LlmClient, nativeSearchFor } from "./llm";
 import { providerFailureNotice, ProviderError } from "./llm-errors";
 import {
+  CHECKPOINT_TTL_MS,
   checkpointSnapshot,
   checkpointInScope,
   resumeCheckpoint,
   resumeNote,
   resumesAtStart,
+  unexpiredCheckpoints,
   type Checkpoint,
 } from "./checkpoint";
 import { Agent, type AgentOptions } from "./agent";
@@ -338,7 +340,7 @@ export class Hibana {
     await this.runtime.load();
     await this.tools.load();
     await this.sync.start();
-    this.checkpoints = await readJson(this.checkpointPath, {});
+    await this.loadCheckpoints();
     // A damaged ledger must not keep the bot offline; it then stays in memory
     // and the file is left untouched for inspection.
     await this.usage.load().catch((e) => this.report(e));
@@ -676,10 +678,25 @@ export class Hibana {
   async retry(ctx: Context) {
     await this.queue(ctx.channelId).run(async () => {
       const checkpoint = this.checkpoints[`${ctx.channelId}/${ctx.userId}`];
-      if (!checkpoint || Date.now() - checkpoint.at > 7200000)
+      if (!checkpoint || Date.now() - checkpoint.at > CHECKPOINT_TTL_MS)
         throw new Error("再開できる作業はありません。");
       await this.turn(ctx, undefined, checkpoint);
     });
+  }
+  private async loadCheckpoints() {
+    const stored = await readJson<Record<string, Checkpoint>>(
+      this.checkpointPath,
+      {},
+    );
+    this.checkpoints = unexpiredCheckpoints(stored);
+    if (Object.keys(this.checkpoints).length === Object.keys(stored).length)
+      return;
+    // Written back now, so that the next start does not read them again. A
+    // disk that refuses it must not keep the bot offline: the next save drops
+    // them too.
+    await atomicJson(this.checkpointPath, this.checkpoints).catch((e) =>
+      this.report(e),
+    );
   }
   private async saveCheckpoint(
     ctx: Context,
@@ -695,7 +712,7 @@ export class Hibana {
     );
     await this.checkpointSerial.run(async () => {
       const next = {
-        ...this.checkpoints,
+        ...unexpiredCheckpoints(this.checkpoints),
         [`${ctx.channelId}/${ctx.userId}`]: snapshot,
       };
       // Persist the detached snapshot before advertising resumable progress.
@@ -705,7 +722,7 @@ export class Hibana {
   }
   private async clearCheckpoint(ctx: Context) {
     await this.checkpointSerial.run(async () => {
-      const next = { ...this.checkpoints };
+      const next = unexpiredCheckpoints(this.checkpoints);
       delete next[`${ctx.channelId}/${ctx.userId}`];
       await atomicJson(this.checkpointPath, next);
       this.checkpoints = next;
@@ -860,7 +877,7 @@ export class Hibana {
       const pending =
         candidate &&
         checkpointInScope(candidate, ctx) &&
-        Date.now() - candidate.at < 7200000 &&
+        Date.now() - candidate.at < CHECKPOINT_TTL_MS &&
         // A checkpoint written on the other path is not resumed here (a
         // Workspace one holds no conversation at all); it is left to expire.
         keyHarness(candidate.selectionKey) === harness
